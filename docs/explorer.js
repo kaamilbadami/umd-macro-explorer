@@ -31,7 +31,7 @@ async function openExplorer(preferences) {
   const references=[{match:/^(?:(?:sliced|pickled|canned) )?jalape[nñ]os?(?: peppers?)?$/i,cal:27,p:0.92,carb:4.74,fat:0.94,source:"USDA FDC 170080 — canned jalapeños, solids and liquids (approximate match)",url:"https://fdc.nal.usda.gov/food-details/170080/nutrients",eligible:r=>r.cal===0||r.ratio>8},{match:/^(fresh )?steamed broccoli$/i,cal:35,p:2.38,carb:7.18,fat:0.41,source:'USDA FDC 169967 — broccoli, boiled, drained, without salt',url:'https://fdc.nal.usda.gov/food-details/169967/nutrients'}];
   function applyReference(r){
     const ref=references.find(x=>x.match.test(r.food));
-    if(!ref || !r.grams || !r.severity || !(ref.eligible ? ref.eligible(r) : r.cal*100/r.grams<15)) return r;
+    if([r.cal,r.p,r.carb,r.fat].some(v=>v===null)||!ref || !r.grams || !r.severity || !(ref.eligible ? ref.eligible(r) : r.cal*100/r.grams<15)) return r;
     const original={cal:r.cal,p:r.p,carb:r.carb,fat:r.fat};
     const values=Object.fromEntries(['cal','p','carb','fat'].map(k=>[k,ref[k]*r.grams/100]));
     return {...r,...values,ratio:100*ref.p/ref.cal,umdCal:original.cal,umdP:original.p,umdCarb:original.carb,umdFat:original.fat,reference:ref.source,referenceUrl:ref.url};
@@ -103,7 +103,7 @@ async function openExplorer(preferences) {
   }
   function refreshStations(){options($('station'),hallRows().filter(mealMatches).map(r=>r.station),$('station').value);}
   refreshMeals();
-  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));const today=parts.year+'-'+parts.month+'-'+parts.day;
   $('loadStatus').textContent='Menu date: '+(snapshot.date||snapshot.retrieved_at?.slice(0,10)||'Unknown')+' • '+(snapshot.complete_recipes===undefined?'Pilot samples only':snapshot.complete_recipes+' of '+snapshot.unique_recipes+' recipes have complete macros')+' • '+loaded.join(', ')+(snapshot.date&&snapshot.date!==today?' • Not today’s menu; check official source.':'')+(snapshot.refresh_error?' • Refresh stopped early.':'')+' • Missing nutrition shown as —.';
   const diagnosticDetails=document.createElement('details'),diagnosticTitle=document.createElement('summary');diagnosticTitle.textContent='Menu coverage diagnostics';diagnosticDetails.append(diagnosticTitle);
   for(const hall of loaded){const items=data.filter(r=>r.hall===hall);const line=document.createElement('div');line.className='muted';line.textContent=hall+': '+items.length+' distinct placements; '+items.filter(r=>[r.cal,r.p,r.carb,r.fat].every(v=>v!==null)).length+' with complete nutrition';diagnosticDetails.append(line);}
@@ -205,8 +205,8 @@ async function openExplorer(preferences) {
           if(r.reference){const note=document.createElement('div');note.className='quality';note.textContent='Reference estimate used ('+r.reference+'). UMD per serving: '+r.umdCal+' kcal, '+r.umdP+' g P, '+r.umdCarb+' g C, '+r.umdFat+' g F. ';const link=document.createElement('a');link.href=r.referenceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Source';note.append(link);td.append(note);}
 
 
-          if(r.reason){const d=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Why this option';d.append(sum,document.createTextNode(r.reason));td.append(d);}
-        }else{td.textContent=v==null?'—':typeof v==='number'?(v>0&&v<1?'<1':String(Math.round(v))):v||'—';td.className='n metric-'+k;td.title=typeof v==='number'?String(v):'';}
+          if(r.tags){const tags=document.createElement('div');tags.className='meta';tags.textContent=r.tags;td.append(tags);}if(r.reason){const d=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Why this option';d.append(sum,document.createTextNode(r.reason));td.append(d);}
+        }else{td.textContent=v==null?'—':typeof v==='number'?String(+v.toFixed(1)):v||'—';td.className='n metric-'+k;td.title=typeof v==='number'?String(v):'';}
       }
       const actions=tr.insertCell();const exclude=document.createElement('button');exclude.className='remove';exclude.textContent='× Food';exclude.title='Exclude this food from all stations and meals';exclude.onclick=()=>{excludedFoods.add(foodKey(r));render();};actions.append(exclude);
       const stationSelect=document.createElement('select');stationSelect.className='remove';stationSelect.style.width='100%';stationSelect.setAttribute('aria-label','Exclude station for '+r.food);stationSelect.title='Exclude a station across all halls and meals';stationSelect.add(new Option('Hide station…',''));for(const name of [...new Set(r.locations.map(l=>l.station))].sort())stationSelect.add(new Option(name,name));stationSelect.onchange=()=>{if(stationSelect.value){excludedStations.add(stationSelect.value);render();}};actions.append(stationSelect);
