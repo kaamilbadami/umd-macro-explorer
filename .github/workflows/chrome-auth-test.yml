@@ -1,0 +1,29 @@
+name: Test Chrome Web Store authentication
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install authentication dependencies
+        run: python3 -m pip install --quiet 'google-auth>=2,<3' requests
+      - name: Check item status (read only)
+        env:
+          CWS_SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT }}
+          PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+        run: |
+          python3 - <<'PY'
+          import os, json
+          from google.oauth2 import service_account
+          from google.auth.transport.requests import AuthorizedSession
+          assert os.environ.get('CWS_SERVICE_ACCOUNT'), 'Missing CWS_SERVICE_ACCOUNT secret'
+          assert os.environ.get('PUBLISHER_ID'), 'Missing CWS_PUBLISHER_ID variable'
+          creds=service_account.Credentials.from_service_account_info(json.loads(os.environ['CWS_SERVICE_ACCOUNT']),scopes=['https://www.googleapis.com/auth/chromewebstore.readonly'])
+          url='https://chromewebstore.googleapis.com/v2/publishers/'+os.environ['PUBLISHER_ID']+'/items/eompkekkbbeabndgbmkfpjmhofiohabb:fetchStatus'
+          r=AuthorizedSession(creds).get(url,timeout=60)
+          print('Chrome Web Store API HTTP status:',r.status_code)
+          r.raise_for_status()
+          print('Authentication and item access confirmed. No changes made.')
+          PY
