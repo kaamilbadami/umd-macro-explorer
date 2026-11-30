@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "UMD Macro Explorer",
+  "version": "1.1.0",
+  "description": "Compare UMD dining hall nutrition on Marrow. Preferences are stored locally.",
+  "permissions": [
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://marrowhealthapp.com/campus/umd",
+        "https://marrowhealthapp.com/campus/umd/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
