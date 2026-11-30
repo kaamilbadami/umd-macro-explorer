@@ -1,2 +1,40 @@
-# umd-macro-explorer
-Chrome extension for comparing UMD dining hall nutrition and planning meals.
+# UMD Macro Explorer
+
+A lightweight Chrome extension for comparing published nutrition information across the University of Maryland's three dining halls. Built to make daily meal planning easier.
+
+## Features
+
+- Compare South Campus, Yahentamitsi and 251 North menus.
+- Filter by meal, station, food name and macronutrients.
+- Rank foods by protein efficiency, calorie density or heuristic carbohydrate satiety.
+- Group identical food entries while preserving their locations and serving sizes.
+- Flag suspicious nutrition values and clearly label selected USDA reference estimates.
+- Save exclusions and display preferences locally; export visible results to CSV.
+
+## Installation
+
+Requires Chrome and Git. Clone this repository:
+
+```bash
+git clone https://github.com/kaamilbadami/umd-macro-explorer.git
+```
+
+Open `chrome://extensions`, enable Developer mode, select **Load unpacked**, and choose the cloned folder containing `manifest.json`. Visit [Marrow UMD Dining](https://marrowhealthapp.com/campus/umd/south-campus) and click **Open Macro Explorer**.
+
+## Updates
+
+On Windows, double-click `update.bat` in the cloned folder, or run `git pull --ff-only` from that folder. Reload the extension on `chrome://extensions` and refresh Marrow. Keep the same installed folder to preserve preferences.
+
+## Architecture and privacy
+
+Manifest V3 content script; plain JavaScript, DOM parsing, a Shadow DOM interface and Chrome local storage. The script retrieves the three public menus on demand from the same origin and processes results in the browser. No backend, telemetry, remote code, browsing history or clipboard permissions. Site matching is restricted to UMD Marrow pages.
+
+## Data and limitations
+
+Marrow republishes UMD Dining's nutrition information. Coverage may be incomplete; parsed placements and advertised item counts can differ. Nutrition validation and satiety rankings are heuristics, not independent recipe verification. Reference estimates are labeled and published values are preserved in CSV. Stations with the same name share exclusions across halls. Version 1.0 was observed running in Chrome; version 1.1 still needs live browser testing.
+
+This independent student project is not affiliated with UMD or Marrow. Developed with AI assistance.
+
+## Version 1.1.0
+
+Introduces duplicate grouping, per-hall coverage counts, single-portion anomaly checks and narrower potato-side validation.
