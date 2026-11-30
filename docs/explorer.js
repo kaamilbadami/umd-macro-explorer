@@ -121,7 +121,57 @@ main{padding:12px;max-width:100%;overflow-wrap:anywhere}
 #volumeControl select{width:100%;min-height:44px}
 }
 @media(min-width:651px){#advancedFilters>summary{cursor:pointer}#advancedFilters .controls{margin-top:8px}}
-</style><main><div class="top"><h2>UMD Macro Explorer</h2></div><div class="muted">Official UMD menu snapshot • UMD published values unless labeled USDA reference estimate • Quality checks are heuristics. Original published values retained in CSV. Do not rely on this site for allergen safety. Recipe ingredients and allergens: <a href="https://nutrition.umd.edu/" target="_blank" rel="noopener noreferrer">UMD Nutrition</a>.</div><div class="controls" id="primaryFilters"><label>Search<input id="search" placeholder="Food name"></label><label>Dining hall<select id="hall"></select></label><label>Meal<select id="meal"></select></label></div><details id="advancedFilters" open><summary>More filters &amp; export</summary><div class="controls"><label>Station<select id="station"></select></label><label>Display basis<select id="basis"><option value="serving">Per serving</option><option value="100g">Per 100 g</option></select></label><label>Min protein (g)<input id="minP" type="number" min="0" value="0"></label><label>Max calories<input id="maxC" type="number" min="0" placeholder="Any"></label><label>Max fat (g)<input id="maxF" type="number" min="0" placeholder="Any"></label><label>Data quality<select id="quality"><option value="all">All rows</option><option value="clean">Plausible only</option><option value="questionable">Questionable only</option><option value="error">Likely erroneous only</option><option value="noerror">Hide likely erroneous</option><option value="flag">All flagged</option></select></label><button id="csv">Export CSV</button></div></details><details id="exclusions"><summary id="excludeSummary">Exclude stations or foods</summary><p class="muted">Uncheck stations to hide them across all dining halls (same station name). Use × Exclude food in any row to hide that food from all meals and stations. Exclusions are saved locally until you restore them or reset.</p><div class="exclusion-list" id="stationChecks"></div><button id="resetExclusions">Reset all exclusions</button><div class="exclusion-list" id="foodChips"></div></details><div class="controls" id="tabs"><button data-mode="all">All foods</button><button data-mode="protein">Lean protein</button><button data-mode="volume">High volume</button><button data-mode="carbs">Satiating carbs</button></div><label id="volumeControl" hidden>Volume category<select id="volumeCategory"><option value="cooked">Cooked vegetable sides</option><option value="raw">Raw vegetables and salad</option><option value="fruit">Fruit</option></select></label><p id="loadStatus" class="muted"></p><p id="method" class="muted"></p><p id="count"></p><button id="restoreRank" hidden>Restore suggested order</button><button id="rankToggle" hidden>Show all ranked options</button><div id="mobileSort"><label>Sort by<select id="mobileSortKey"></select></label><button id="mobileDirection" aria-label="Change sort direction">↓</button></div><div class="table-wrap"><table id="table"></table></div></main>`;
+
+/* UMD-inspired dark theme, shared by desktop and mobile. */
+:host{color-scheme:dark;display:block;color:#f1f5f9;--bg:#111217;--panel:#1d2028;--line:#363b48;--text:#f1f5f9;--muted:#b1bac9;--red:#e33a46;--gold:#ffd166}
+main{background:var(--bg);color:var(--text);max-width:1440px;margin:auto;min-height:100vh}
+.top{background:linear-gradient(125deg,#a30d25,#5a1425 65%,#26212a);border:1px solid #e34b55;border-radius:18px;padding:22px 18px;margin-bottom:14px;position:relative;overflow:hidden}
+.top::after{content:'';position:absolute;right:-24px;top:-38px;width:150px;height:150px;border:18px solid #ffd16626;transform:rotate(45deg);pointer-events:none}
+.top h2{color:#fff;font-size:clamp(24px,4vw,34px);font-weight:800;letter-spacing:-1px;margin:0}
+.brand-kicker{color:#ffd166;font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:2px;margin-bottom:5px}
+.brand-sub{color:#f2d9de;font-size:13px;margin-top:6px}
+.muted,label,#table .meta{color:var(--muted)}
+.controls,#exclusions{background:var(--panel);border-color:var(--line)}
+input,select,button{background:#161920;color:var(--text);border-color:#454b5b}
+input::placeholder{color:#a1a9b8}
+button:hover{background:#343946;border-color:#f5bd51}
+button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(--gold)}
+a,#table td:first-child a{color:#f9cf79;text-underline-offset:3px}
+#csv{background:#8d2033;border-color:#b94b59;color:#fff}
+#tabs{background:var(--bg);border-color:var(--line)}
+#tabs button[aria-pressed=true]{background:#c41e3a;color:#fff;border-color:#f25f6d;box-shadow:0 2px 8px #0005}
+#tabs button[aria-pressed=false]{background:#252a35;color:#d7deeb;border-color:#414858}
+#loadStatus{background:#202932;border:1px solid #42566a;padding:12px;border-radius:12px;color:#d8e8f8;font-weight:500}
+#count{color:#d4dbe8;font-weight:600}
+#table{background:var(--panel);border-color:var(--line)}
+#table th{background:#292e39;color:#e1e6ef}
+#table td{border-color:var(--line)}
+#table tbody tr:nth-child(even):not(.warn):not(.error){background:#222630}
+#table tbody tr.warn{background:#302717}
+#table tbody tr.error{background:#35212a}
+#table tbody tr:hover{box-shadow:inset 3px 0 var(--gold)}
+#table .foodname{color:#f8fafc}
+#table .quality{color:#ffcf85}
+#table td.metric-cal,#table td.metric-density,#table th.metric-cal,#table th.metric-density{background:#233653;color:#b9d7ff}
+#table td.metric-p,#table td.metric-ratio,#table th.metric-p,#table th.metric-ratio{background:#4b2633;color:#ffb9c4}
+#table td.metric-carb,#table th.metric-carb{background:#203e35;color:#9be8c0}
+#table td.metric-fat,#table th.metric-fat{background:#46381e;color:#ffe09a}
+#table td:last-child button{background:#292d37;color:#e4e8ef;border-color:#464c5b}
+#table td:last-child button:hover{background:#542b36;color:#ffd4dc;border-color:#c45867}
+.chip,.exclusion-list label{border-color:var(--line)}
+@media(max-width:650px){
+.top{padding:18px 14px}.top h2{font-size:26px}
+#advancedFilters summary{background:var(--panel);border-color:var(--line)}
+#tabs{background:var(--bg);box-shadow:0 5px 9px #0007}
+#table{background:transparent}
+#table tbody tr,#table tbody tr:nth-child(even):not(.warn):not(.error){background:var(--panel);border-color:var(--line);box-shadow:0 4px 14px #0003}
+#table tbody tr.warn{background:#302717;border-color:#795b32}
+#table tbody tr.error{background:#35212a;border-color:#854554}
+#table tbody tr td.n::before{opacity:.9}
+#table .metric-ratio{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;padding:10px 12px}
+#table .metric-ratio::before{margin:0}
+}
+</style><main><div class="top"><div><div class="brand-kicker">College Park · Dining nutrition</div><h2>UMD Macro Explorer</h2><div class="brand-sub">Find your next meal. Compare every macro.</div></div></div><div class="muted">Official UMD menu snapshot • UMD published values unless labeled USDA reference estimate • Quality checks are heuristics. Original published values retained in CSV. Do not rely on this site for allergen safety. Recipe ingredients and allergens: <a href="https://nutrition.umd.edu/" target="_blank" rel="noopener noreferrer">UMD Nutrition</a>.</div><div class="controls" id="primaryFilters"><label>Search<input id="search" placeholder="Food name"></label><label>Dining hall<select id="hall"></select></label><label>Meal<select id="meal"></select></label></div><details id="advancedFilters" open><summary>More filters &amp; export</summary><div class="controls"><label>Station<select id="station"></select></label><label>Display basis<select id="basis"><option value="serving">Per serving</option><option value="100g">Per 100 g</option></select></label><label>Min protein (g)<input id="minP" type="number" min="0" value="0"></label><label>Max calories<input id="maxC" type="number" min="0" placeholder="Any"></label><label>Max fat (g)<input id="maxF" type="number" min="0" placeholder="Any"></label><label>Data quality<select id="quality"><option value="all">All rows</option><option value="clean">Plausible only</option><option value="questionable">Questionable only</option><option value="error">Likely erroneous only</option><option value="noerror">Hide likely erroneous</option><option value="flag">All flagged</option></select></label><button id="csv">Export CSV</button></div></details><details id="exclusions"><summary id="excludeSummary">Exclude stations or foods</summary><p class="muted">Uncheck stations to hide them across all dining halls (same station name). Use × Exclude food in any row to hide that food from all meals and stations. Exclusions are saved locally until you restore them or reset.</p><div class="exclusion-list" id="stationChecks"></div><button id="resetExclusions">Reset all exclusions</button><div class="exclusion-list" id="foodChips"></div></details><div class="controls" id="tabs"><button data-mode="all">All foods</button><button data-mode="protein">Lean protein</button><button data-mode="volume">High volume</button><button data-mode="carbs">Satiating carbs</button></div><label id="volumeControl" hidden>Volume category<select id="volumeCategory"><option value="cooked">Cooked vegetable sides</option><option value="raw">Raw vegetables and salad</option><option value="fruit">Fruit</option></select></label><p id="loadStatus" class="muted"></p><p id="method" class="muted"></p><p id="count"></p><button id="restoreRank" hidden>Restore suggested order</button><button id="rankToggle" hidden>Show all ranked options</button><div id="mobileSort"><label>Sort by<select id="mobileSortKey"></select></label><button id="mobileDirection" aria-label="Change sort direction">↓</button></div><div class="table-wrap"><table id="table"></table></div></main>`;
   const $=id=>root.getElementById(id);
   if(matchMedia('(max-width:650px)').matches)$('advancedFilters').open=false;
   function options(el,values,previous=''){el.replaceChildren(new Option('All',''));const order=['Breakfast','Brunch','Lunch','Dinner','Unknown'];for(const v of [...new Set(values)].sort((a,b)=>el.id==='meal'?(order.indexOf(a)<0?99:order.indexOf(a))-(order.indexOf(b)<0?99:order.indexOf(b)):a.localeCompare(b)))el.add(new Option(v,v));if([...el.options].some(o=>o.value===previous))el.value=previous;}
@@ -227,7 +277,7 @@ main{padding:12px;max-width:100%;overflow-wrap:anywhere}
     $('rankToggle').textContent=showAllRanked?'Show top 5':`Show all ${rankedCount} ranked options`;
     $('minP').disabled=mode==='protein'; $('volumeControl').hidden=mode!=='volume';
     $('method').textContent=({all:'Browse published and labeled reference values.',protein:'All food categories ranked solely by grams of protein per 100 kcal. Zero-protein foods may appear at the bottom; zero-calorie entries cannot be ranked.',volume:'Choose cooked sides, raw salad or fruit. Ranked by calories per 100 g. Cooking oil may vary; published calories are estimates. Macros use the selected display basis. Known weight required. Fruit without a published weight remains in All foods and may appear in Satiating carbs.',carbs:'Suggested order (not measured satiety): food category 40%, calorie density 30%, protein efficiency 15%, low fat share 15%. Fiber is unavailable. Compare per 100 g by default; switch to per serving for foods without known weights. Use a macro header or the mobile sort menu to change ordering.'})[mode]+(mode==='all'?'':mode==='protein'?' Flagged rows without a suitable reference are excluded from this ranking and remain in All foods.':' Likely erroneous rows and unmatched questionable rows excluded; reference estimates labeled.');
-    for(const b of root.querySelectorAll('[data-mode]')){b.style.background=b.dataset.mode===mode?'#1d4d58':'#fff';b.style.color=b.dataset.mode===mode?'#fff':'#334155';b.setAttribute('aria-pressed',String(b.dataset.mode===mode));}
+    for(const b of root.querySelectorAll('[data-mode]')){b.setAttribute('aria-pressed',String(b.dataset.mode===mode));}
     shown.sort((a,b)=>{if(mode==='volume'&&key==='volumeOrder')return volumeOrder(a,b);const x=a[key],y=b[key];if(x==null)return y==null?0:1;if(y==null)return -1;return (typeof x==='string'?x.localeCompare(y):x-y)*(desc?-1:1);});
     $('count').textContent=`${shown.length}${mode==='all'?'':` of ${rankedCount} ranked options`} grouped food options / ${data.length} distinct menu placements (all meals and halls) • ${shown.filter(r=>r.severity===0).length} plausible / ${shown.filter(r=>r.severity===1).length} questionable / ${shown.filter(r=>r.severity===2).length} likely erroneous`+(basis==='100g'?` • ${excluded} selected rows lack weight and are excluded`:'')+(data.some(r=>r.meal==='Unknown'||r.station==='Unknown')?' • Some meal/station labels could not be determined.':'');
     const t=$('table');t.replaceChildren();
