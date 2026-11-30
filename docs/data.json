@@ -1,0 +1,55 @@
+{
+  "retrieved_at": "2026-11-30T19:44:07.508885+00:00",
+  "labels": [
+    {
+      "food": "French Toast",
+      "recipe_portion": "119370*1",
+      "serving": "1 ea",
+      "calories": 252.1,
+      "protein_g": 10.9,
+      "carbs_g": 25.4,
+      "fat_g": 10.4,
+      "url": "https://nutrition.umd.edu/label.aspx?RecNumAndPort=119370*1"
+    },
+    {
+      "food": "Apple Filling",
+      "recipe_portion": "090432*3",
+      "serving": "3 oz",
+      "calories": 80,
+      "protein_g": 0,
+      "carbs_g": 20,
+      "fat_g": 0,
+      "url": "https://nutrition.umd.edu/label.aspx?RecNumAndPort=090432*3"
+    },
+    {
+      "food": "Butter",
+      "recipe_portion": "220065*1",
+      "serving": "1 oz",
+      "calories": 202.5,
+      "protein_g": 0,
+      "carbs_g": 0,
+      "fat_g": 22.3,
+      "url": "https://nutrition.umd.edu/label.aspx?RecNumAndPort=220065*1"
+    },
+    {
+      "food": "Cherry Filling",
+      "recipe_portion": "102012*1",
+      "serving": "1 oz",
+      "calories": 33.4,
+      "protein_g": 0,
+      "carbs_g": 8.7,
+      "fat_g": 0,
+      "url": "https://nutrition.umd.edu/label.aspx?RecNumAndPort=102012*1"
+    },
+    {
+      "food": "Margarine",
+      "recipe_portion": "220066*1",
+      "serving": "1 oz",
+      "calories": 202.5,
+      "protein_g": 0,
+      "carbs_g": 0,
+      "fat_g": 22.3,
+      "url": "https://nutrition.umd.edu/label.aspx?RecNumAndPort=220066*1"
+    }
+  ]
+}
