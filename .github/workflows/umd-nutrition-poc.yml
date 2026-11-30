@@ -1,0 +1,29 @@
+name: UMD nutrition pilot
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/umd-nutrition-poc.yml'
+permissions:
+  contents: read
+concurrency:
+  group: umd-nutrition-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'requests>=2.32,<3' 'beautifulsoup4>=4.12,<5'
+      - run: python scripts/umd_nutrition_poc.py --menu-url https://nutrition.umd.edu/ --limit 5 --out poc-report.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nutrition-pilot-report
+          path: poc-report.json
+          if-no-files-found: warn
+          retention-days: 7
