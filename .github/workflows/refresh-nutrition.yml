@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       bootstrap:
-        description: Collect all currently due recipes
+        description: Force upcoming menu scan and collect up to 60 due recipes
         type: boolean
         default: false
   schedule:
@@ -46,4 +46,5 @@ jobs:
           path: |
             nutrition-cache.json
             docs/data.json
+            docs/future.json
           retention-days: 7
