@@ -9,10 +9,12 @@ from urllib.parse import urlencode
 from urllib.robotparser import RobotFileParser
 from zoneinfo import ZoneInfo
 import requests
+from bs4 import BeautifulSoup
 from umd_structured import BASE, HALLS, parse_structured_menu, parse_structured_label
 
 CACHE = Path("nutrition-cache.json")
 DATA = Path("docs/data.json")
+FUTURE = Path("docs/future.json")
 KEYS = ("calories", "protein_g", "carbs_g", "fat_g")
 AGENT = "UMD-Macro-Explorer"
 def complete(row):
@@ -58,23 +60,64 @@ def main():
         if r.status_code != 200:
             raise RuntimeError(f"HTTP {r.status_code}; stopping collection")
         return r.text
-    rows = []
-    for hall, number in HALLS.items():
-        url = BASE+"?"+urlencode({"locationNum":number,"dtdate":day.strftime("%m/%d/%Y")})
-        placements, stats = parse_structured_menu(get(url), hall)
-        if not placements or stats["issues"] or stats["uncovered_links"] or any(not r["meal"] or not r["station"] for r in placements):
-            raise RuntimeError(f"Incomplete menu for {hall}; retaining previous snapshot")
-        rows.extend(placements)
+    def menu_for(date, require_date=False):
+        rows = []
+        for hall, number in HALLS.items():
+            url = BASE+"?"+urlencode({"locationNum":number,"dtdate":date.strftime("%m/%d/%Y")})
+            html = get(url)
+            if require_date:
+                soup = BeautifulSoup(html, "html.parser")
+                expected = {date.strftime("%m/%d/%Y"), f"{date.month}/{date.day}/{date.year}", date.isoformat()}
+                fields = soup.select('input[name="dtdate"], input[id*="date" i], input[name*="date" i], select[name="dtdate"] option[selected]')
+                values = {str(field.get("value","")).strip() for field in fields}
+                headings = [x.get_text(" ",strip=True) for x in soup.select("h1,h2,h3,h4,.menu-date")]
+                display = {date.strftime("%A, %B %d, %Y"), f"{date:%A, %B} {date.day}, {date.year}"}
+                if not (expected & values or any(any(d in h for d in expected | display) for h in headings)):
+                    print(f"Unconfirmed date {date} for {hall}; date fields: {sorted(values)}")
+                    return None
+            placements, stats = parse_structured_menu(html, hall)
+            if not placements or stats["issues"] or stats["uncovered_links"] or any(not r["meal"] or not r["station"] for r in placements):
+                return None
+            rows.extend(placements)
+        return rows
+    rows = menu_for(day)
+    if not rows:
+        raise RuntimeError("Incomplete current menu; retaining previous snapshot")
     recipes = {r["recipe_portion"]:r for r in rows}
+    old = json.loads(FUTURE.read_text()) if FUTURE.exists() else {}
+    future = {k:v for k,v in old.get("menus",{}).items()
+              if day.isoformat()<k<=(day+timedelta(days=6)).isoformat()}
+    scan_date = old.get("scan_date")
+    future_error = None
+    if args.bootstrap or scan_date != day.isoformat():
+        for offset in range(1,7):
+            date = day+timedelta(days=offset)
+            try:
+                upcoming = menu_for(date, require_date=True)
+                if upcoming:
+                    future[date.isoformat()] = {"date":date.isoformat(),"retrieved_at":datetime.now(timezone.utc).isoformat(),"labels":upcoming}
+                    print(f"Verified future menu {date}: {len(upcoming)} placements")
+                else:
+                    future.pop(date.isoformat(),None)
+                    print(f"Future menu unavailable or unconfirmed: {date}")
+            except (RuntimeError, requests.RequestException) as exc:
+                future_error = str(exc)
+                break
+        if not future_error:
+            scan_date = day.isoformat()
+    all_recipes = dict(recipes)
+    for date, menu in sorted(future.items()):
+        for row in menu["labels"]:
+            all_recipes.setdefault(row["recipe_portion"],row)
     def due(key):
         entry = cache.get(key)
         if not entry:
             return True
         age = now-datetime.fromisoformat(entry["checked_at"])
         return age > timedelta(days=30 if complete(entry) else 3)
-    pending = sorted((k for k in recipes if due(k)), key=lambda k:(k in cache, cache.get(k,{}).get("checked_at","")))
+    pending = sorted((k for k in all_recipes if due(k)), key=lambda k:(k not in recipes,k in cache, cache.get(k,{}).get("checked_at","")))
     fetched = 0
-    error = None
+    error = future_error
     def save():
         labels = []
         for row in rows:
@@ -84,18 +127,25 @@ def main():
         output = dict(date=day.isoformat(), retrieved_at=datetime.now(timezone.utc).isoformat(), unique_recipes=len(recipes),
                       complete_recipes=ready, placements=len(rows), labels=labels,
                       refresh_error=error, fetched=fetched)
-        for path, value in [(CACHE,cache),(DATA,output)]:
+        upcoming = {}
+        for date, menu in sorted(future.items()):
+            items = [{**{k:v for k,v in row.items() if k not in (*KEYS,"serving","checked_at")}, **cache.get(row["recipe_portion"],{})} for row in menu["labels"]]
+            ids = {row["recipe_portion"] for row in items}
+            upcoming[date] = dict(date=date,retrieved_at=menu["retrieved_at"],labels=items,
+                                  unique_recipes=len(ids),complete_recipes=sum(complete(cache.get(k,{})) for k in ids),
+                                  placements=len(items))
+        for path, value in [(CACHE,cache),(DATA,output),(FUTURE,dict(scan_date=scan_date,menus=upcoming))]:
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(value, ensure_ascii=False, separators=(",",":"))+"\n")
             tmp.replace(path)
         print(json.dumps({k:v for k,v in output.items() if k!="labels"},indent=2))
         if args.checkpoint:
             subprocess.run(["bash", "scripts/persist_nutrition.sh"], check=True)
-    targets = pending if args.bootstrap else pending[:args.limit]
+    targets = [] if error else pending[:args.limit]
     # Checkpoint after each batch without repeating menu requests.
     for key in targets:
         try:
-            label = parse_structured_label(get(recipes[key]["url"]))
+            label = parse_structured_label(get(all_recipes[key]["url"]))
             entry = {k:label.get(k) for k in (*KEYS,"serving")}
             entry["checked_at"] = datetime.now(timezone.utc).isoformat()
             if complete(entry) or not complete(cache.get(key,{})):
