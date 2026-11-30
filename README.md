@@ -38,3 +38,7 @@ This independent student project is not affiliated with UMD or Marrow. Developed
 ## Version 1.1.0
 
 Introduces duplicate grouping, per-hall coverage counts, single-portion anomaly checks and narrower potato-side validation.
+
+## Version 1.2.0
+
+Combines meal labels by hall and station, replaces station buttons with a dropdown, and adds parser coverage diagnostics. Live browser validation pending. Version 1.1.0 was subsequently observed running in Chrome.
