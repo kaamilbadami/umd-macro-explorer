@@ -2,6 +2,7 @@
 import argparse
 import json
 import time
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode
@@ -20,9 +21,11 @@ def complete(row):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--limit", type=int, default=60)
+    p.add_argument("--bootstrap", action="store_true")
+    p.add_argument("--checkpoint", action="store_true")
     args = p.parse_args()
     if not 0 <= args.limit <= 60:
-        p.error("Maximum 60 labels per run")
+        p.error("Maximum 60 labels per normal run")
     now = datetime.now(timezone.utc)
     day = now.astimezone(ZoneInfo("America/New_York")).date()
     cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
@@ -43,6 +46,10 @@ def main():
     else:
         raise RuntimeError(f"Cannot establish robots policy: HTTP {r.status_code}")
     delay = max(3, robots.crawl_delay(AGENT) or 0, robots.crawl_delay("*") or 0)
+    for agent in (AGENT, "*"):
+        rate = robots.request_rate(agent)
+        if rate and rate.requests > 0:
+            delay = max(delay, rate.seconds / rate.requests)
     def get(url):
         if not robots.can_fetch(AGENT, url):
             raise RuntimeError("URL disallowed by robots.txt")
@@ -68,30 +75,40 @@ def main():
     pending = sorted((k for k in recipes if due(k)), key=lambda k:(k in cache, cache.get(k,{}).get("checked_at","")))
     fetched = 0
     error = None
-    for key in pending[:args.limit]:
+    def save():
+        labels = []
+        for row in rows:
+            entry = cache.get(row["recipe_portion"],{})
+            labels.append({**row, **entry})
+        ready = sum(complete(cache.get(k,{})) for k in recipes)
+        output = dict(date=day.isoformat(), retrieved_at=datetime.now(timezone.utc).isoformat(), unique_recipes=len(recipes),
+                      complete_recipes=ready, placements=len(rows), labels=labels,
+                      refresh_error=error, fetched=fetched)
+        for path, value in [(CACHE,cache),(DATA,output)]:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(value, ensure_ascii=False, separators=(",",":"))+"\n")
+            tmp.replace(path)
+        print(json.dumps({k:v for k,v in output.items() if k!="labels"},indent=2))
+        if args.checkpoint:
+            subprocess.run(["bash", "scripts/persist_nutrition.sh"], check=True)
+    targets = pending if args.bootstrap else pending[:args.limit]
+    # Checkpoint after each batch without repeating menu requests.
+    for key in targets:
         try:
             label = parse_structured_label(get(recipes[key]["url"]))
             entry = {k:label.get(k) for k in (*KEYS,"serving")}
-            entry["checked_at"] = now.isoformat()
+            entry["checked_at"] = datetime.now(timezone.utc).isoformat()
             if complete(entry) or not complete(cache.get(key,{})):
                 cache[key] = entry
             fetched += 1
         except (RuntimeError, requests.RequestException) as exc:
             error = str(exc)
             break
-    labels = []
-    for row in rows:
-        entry = cache.get(row["recipe_portion"],{})
-        labels.append({**row, **entry})
-    ready = sum(complete(cache.get(k,{})) for k in recipes)
-    output = dict(date=day.isoformat(), retrieved_at=now.isoformat(), unique_recipes=len(recipes),
-                  complete_recipes=ready, placements=len(rows), labels=labels,
-                  refresh_error=error, fetched=fetched)
-    for path, value in [(CACHE,cache),(DATA,output)]:
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(value, ensure_ascii=False, separators=(",",":"))+"\n")
-        tmp.replace(path)
-    print(json.dumps({k:v for k,v in output.items() if k!="labels"},indent=2))
+        if fetched % 60 == 0:
+            save()
+    save()
+    if error:
+        raise RuntimeError(error)
 
 if __name__ == "__main__":
     main()
