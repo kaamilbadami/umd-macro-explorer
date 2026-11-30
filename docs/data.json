@@ -1,55 +1,65 @@
 {
-  "retrieved_at": "2026-11-30T19:44:07.508885+00:00",
+  "retrieved_at": "2026-11-30T20:04:11Z",
+  "date": "2026-11-30",
+  "source_run": "https://github.com/kaamilbadami/umd-macro-explorer/actions/runs/46501986342/job/142142141350",
+  "placements": 1653,
+  "unique_recipes": 620,
   "labels": [
     {
+      "hall": "South Campus",
+      "meal": "Breakfast",
+      "station": "Broiler Works",
       "food": "French Toast",
       "recipe_portion": "119370*1",
+      "url": "https://nutrition.umd.edu/label.aspx?RecNumAndPort=119370*1",
+      "allergens": [
+        "dairy",
+        "egg",
+        "gluten",
+        "soy"
+      ],
+      "dietary_labels": [
+        "vegetarian"
+      ],
       "serving": "1 ea",
       "calories": 252.1,
       "protein_g": 10.9,
       "carbs_g": 25.4,
-      "fat_g": 10.4,
-      "url": "https://nutrition.umd.edu/label.aspx?RecNumAndPort=119370*1"
+      "fat_g": 10.4
     },
     {
-      "food": "Apple Filling",
-      "recipe_portion": "090432*3",
-      "serving": "3 oz",
-      "calories": 80,
-      "protein_g": 0,
-      "carbs_g": 20,
-      "fat_g": 0,
-      "url": "https://nutrition.umd.edu/label.aspx?RecNumAndPort=090432*3"
-    },
-    {
-      "food": "Butter",
-      "recipe_portion": "220065*1",
+      "hall": "Yahentamitsi Dining Hall",
+      "meal": "Breakfast",
+      "station": "Breakfast",
+      "food": "Cooked Sausage",
+      "recipe_portion": "060184*1",
+      "url": "https://nutrition.umd.edu/label.aspx?RecNumAndPort=060184*1",
+      "allergens": [
+        "pork"
+      ],
+      "dietary_labels": [],
       "serving": "1 oz",
-      "calories": 202.5,
-      "protein_g": 0,
+      "calories": 63.9,
+      "protein_g": 3.5,
+      "carbs_g": 1,
+      "fat_g": 5.4
+    },
+    {
+      "hall": "251 North",
+      "meal": "Breakfast",
+      "station": "Smash Breakfast",
+      "food": "Bacon",
+      "recipe_portion": "060064*2",
+      "url": "https://nutrition.umd.edu/label.aspx?RecNumAndPort=060064*2",
+      "allergens": [
+        "pork"
+      ],
+      "dietary_labels": [],
+      "serving": "2 ea",
+      "calories": 272.2,
+      "protein_g": 15.1,
       "carbs_g": 0,
-      "fat_g": 22.3,
-      "url": "https://nutrition.umd.edu/label.aspx?RecNumAndPort=220065*1"
-    },
-    {
-      "food": "Cherry Filling",
-      "recipe_portion": "102012*1",
-      "serving": "1 oz",
-      "calories": 33.4,
-      "protein_g": 0,
-      "carbs_g": 8.7,
-      "fat_g": 0,
-      "url": "https://nutrition.umd.edu/label.aspx?RecNumAndPort=102012*1"
-    },
-    {
-      "food": "Margarine",
-      "recipe_portion": "220066*1",
-      "serving": "1 oz",
-      "calories": 202.5,
-      "protein_g": 0,
-      "carbs_g": 0,
-      "fat_g": 22.3,
-      "url": "https://nutrition.umd.edu/label.aspx?RecNumAndPort=220066*1"
+      "fat_g": 21.2
     }
   ]
 }
