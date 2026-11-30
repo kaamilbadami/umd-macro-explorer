@@ -171,9 +171,76 @@ a,#table td:first-child a{color:#f9cf79;text-underline-offset:3px}
 #table .metric-ratio{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;padding:10px 12px}
 #table .metric-ratio::before{margin:0}
 }
-</style><main><div class="top"><div><div class="brand-kicker">College Park · Dining nutrition</div><h2>UMD Macro Explorer</h2><div class="brand-sub">Find your next meal. Compare every macro.</div></div></div><div class="muted">Official UMD menu snapshot • UMD published values unless labeled USDA reference estimate • Quality checks are heuristics. Original published values retained in CSV. Do not rely on this site for allergen safety. Recipe ingredients and allergens: <a href="https://nutrition.umd.edu/" target="_blank" rel="noopener noreferrer">UMD Nutrition</a>.</div><div class="controls" id="primaryFilters"><label>Search<input id="search" placeholder="Food name"></label><label>Dining hall<select id="hall"></select></label><label>Meal<select id="meal"></select></label></div><details id="advancedFilters" open><summary>More filters &amp; export</summary><div class="controls"><label>Station<select id="station"></select></label><label>Display basis<select id="basis"><option value="serving">Per serving</option><option value="100g">Per 100 g</option></select></label><label>Min protein (g)<input id="minP" type="number" min="0" value="0"></label><label>Max calories<input id="maxC" type="number" min="0" placeholder="Any"></label><label>Max fat (g)<input id="maxF" type="number" min="0" placeholder="Any"></label><label>Data quality<select id="quality"><option value="all">All rows</option><option value="clean">Plausible only</option><option value="questionable">Questionable only</option><option value="error">Likely erroneous only</option><option value="noerror">Hide likely erroneous</option><option value="flag">All flagged</option></select></label><button id="csv">Export CSV</button></div></details><details id="exclusions"><summary id="excludeSummary">Exclude stations or foods</summary><p class="muted">Uncheck stations to hide them across all dining halls (same station name). Use × Exclude food in any row to hide that food from all meals and stations. Exclusions are saved locally until you restore them or reset.</p><div class="exclusion-list" id="stationChecks"></div><button id="resetExclusions">Reset all exclusions</button><div class="exclusion-list" id="foodChips"></div></details><div class="controls" id="tabs"><button data-mode="all">All foods</button><button data-mode="protein">Lean protein</button><button data-mode="volume">High volume</button><button data-mode="carbs">Satiating carbs</button></div><label id="volumeControl" hidden>Volume category<select id="volumeCategory"><option value="cooked">Cooked vegetable sides</option><option value="raw">Raw vegetables and salad</option><option value="fruit">Fruit</option></select></label><p id="loadStatus" class="muted"></p><p id="method" class="muted"></p><p id="count"></p><button id="restoreRank" hidden>Restore suggested order</button><button id="rankToggle" hidden>Show all ranked options</button><div id="mobileSort"><label>Sort by<select id="mobileSortKey"></select></label><button id="mobileDirection" aria-label="Change sort direction">↓</button></div><div class="table-wrap"><table id="table"></table></div></main>`;
+
+:host{color-scheme:dark;--bg:#101115;--panel:#191b20;--line:#292c34;--text:#f5f5f6;--muted:#a2a7b2;--accent:#ff5b63}
+main{max-width:1180px;padding:24px 28px 100px;background:var(--bg)}
+.top{background:none;border:0;border-radius:0;padding:0;overflow:visible;margin:0 0 20px;align-items:center}
+.top::after{display:none}.top h2{font-size:26px;letter-spacing:-.9px}.brand-kicker{color:var(--accent);letter-spacing:1.8px;font-size:10px}.brand-sub{display:none}
+.top button{background:#22242c;border-color:#343741;border-radius:12px;font-size:14px;padding:10px 14px}
+#primaryFilters{background:none;border:0;padding:0;display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin:12px 0}
+#primaryFilters input,#primaryFilters select{background:#1b1d23;border:1px solid #30323b;border-radius:12px;min-height:46px;font-size:16px;width:100%}
+#primaryFilters label{font-size:11px;color:#a7abb5}
+#filtersDialog{color:var(--text);background:#191b20;border:1px solid #343741;border-radius:20px;padding:20px;width:min(560px,calc(100% - 24px));max-height:85dvh;overflow:auto}
+#filtersDialog::backdrop{background:#0009;backdrop-filter:blur(4px)}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.drawer-head h3{margin:0;font-size:22px}
+#filtersDialog .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:none;border:0;padding:0}
+#filtersDialog input,#filtersDialog select,#filtersDialog button{min-height:44px;font-size:16px;width:100%}
+#filtersDialog .exclusion-list input{width:20px;min-height:20px}
+#filtersDialog .chip button{width:auto}
+#tabs{display:flex;background:none;border:0;padding:0;gap:6px;margin:20px 0}
+#tabs button{flex:1;min-height:45px;border-radius:12px}
+#tabs button[aria-pressed=true]{background:#f14b54;border-color:#f14b54;box-shadow:none;color:#101115}
+#tabs button[aria-pressed=false]{background:#1b1d23;border-color:#30323b;color:#b5b9c4}
+#tabs .nav-icon{display:none}
+#loadStatus{border:0;border-radius:0;background:none;padding:0;color:#9ca3af;font-size:12px}
+#method{margin:5px 0;color:#a2a7b2}
+#count{font-size:12px;color:#a2a7b2}
+#sourceInfo{font-size:12px;color:#a2a7b2}
+#sectionTitle{font-size:24px;letter-spacing:-.6px;margin:16px 0 2px;color:#f5f5f6}
+#featured{display:none}
+#mobileList{display:none}
+@media(max-width:650px){
+main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
+.top{margin:0 0 18px}.top h2{font-size:25px}.top button{padding:8px 12px;min-height:44px}
+#primaryFilters{grid-template-columns:1fr 1fr}#primaryFilters label:first-child{grid-column:1/-1}
+#tabs{position:fixed;bottom:0;top:auto;left:0;right:0;margin:0;z-index:20;background:#17191ff5;backdrop-filter:blur(18px);border-top:1px solid #343741;padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;border-radius:0;box-shadow:none}
+#tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;background:transparent!important;box-shadow:none;font-size:11px;min-height:52px;padding:4px 0;color:#969ca8!important}
+#tabs button[aria-pressed=true]{color:#ff6a72!important}
+#tabs .nav-icon{display:block;width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#sourceInfo{margin:10px 0}#loadStatus{margin:8px 0}
+#sectionTitle{font-size:25px;margin:20px 0 4px}
+#mobileSort{margin:12px 0;align-items:end}#mobileSort label{font-size:11px}#mobileSort select{min-height:44px;border-radius:10px}#mobileDirection{min-height:44px}
+.table-wrap{display:none}
+#mobileList{display:block}
+#featured:not([hidden]){display:block;margin:10px 0 20px}
+.featured-track{display:grid;grid-auto-flow:column;grid-auto-columns:82%;overflow-x:auto;gap:10px;scroll-snap-type:x mandatory;padding-bottom:8px}
+.featured-card{scroll-snap-align:start;background:linear-gradient(145deg,#2b2028,#1b1d23 70%);border:1px solid #523039;border-radius:18px;padding:16px;min-width:0}
+.featured-card .rank{color:#ff858b;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+.featured-card h4{margin:8px 0;font-size:19px;line-height:1.2}
+.featured-card .hero-number{font-size:30px;font-weight:750;letter-spacing:-1px;color:#ff9ba1}
+.featured-card .hero-unit{color:#c2b0b4;font-size:12px}
+.featured-card .location{color:#aeb1bc;font-size:12px;margin-top:8px}
+.food-list{border-top:1px solid #30323b}
+.food-row{padding:14px 0;border-bottom:1px solid #30323b}
+.food-row .row-main{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.food-row h4{font-size:16px;line-height:1.3;margin:0 0 5px;font-weight:650;color:#f5f5f6}
+.food-row .location{font-size:12px;color:#a2a7b2;line-height:1.4}
+.food-row .calorie{text-align:right;white-space:nowrap;font-size:22px;letter-spacing:-.6px;font-weight:700}
+.food-row .calorie small{display:block;font-size:10px;font-weight:500;color:#a2a7b2;letter-spacing:0}
+.macro-line{display:flex;flex-wrap:wrap;gap:7px 14px;align-items:center;margin:10px 0 0;font-size:13px;font-variant-numeric:tabular-nums}
+.macro-line .p{color:#ff9ba1}.macro-line .c{color:#8fe1b5}.macro-line .f{color:#efd18b}.macro-line .ratio{color:#aeb9cc;margin-left:auto}
+.macro-line strong{font-weight:700}
+.food-row .warning{color:#ffd18e;font-size:11px;margin-top:6px}
+.food-row details{margin:6px 0 0;color:#a2a7b2;font-size:12px}.food-row summary{font-weight:500;padding:7px 0}
+.food-row .detail-content{display:grid;gap:8px;line-height:1.5}
+.food-row .detail-actions{display:flex;gap:8px}.food-row .detail-actions>*{flex:1;min-width:0;font-size:13px;min-height:44px}
+.food-row a{color:#f1cc88}
+#filtersDialog{margin:auto auto 0;max-height:88dvh;width:100%;border-radius:22px 22px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+}
+</style><main><div class="top"><div><div class="brand-kicker">UMD DINING</div><h2>Macro Explorer</h2></div><button id="openFilters" aria-haspopup="dialog">Filters ☷</button></div><div class="controls" id="primaryFilters"><label>Search<input id="search" placeholder="Food name"></label><label>Dining hall<select id="hall"></select></label><label>Meal<select id="meal"></select></label></div><dialog id="filtersDialog" aria-labelledby="filterTitle"><div class="drawer-head"><h3 id="filterTitle">Filters</h3><button id="closeFilters">Done</button></div><div id="advancedFilters"><div class="controls"><label>Station<select id="station"></select></label><label>Display basis<select id="basis"><option value="serving">Per serving</option><option value="100g">Per 100 g</option></select></label><label>Min protein (g)<input id="minP" type="number" min="0" value="0"></label><label>Max calories<input id="maxC" type="number" min="0" placeholder="Any"></label><label>Max fat (g)<input id="maxF" type="number" min="0" placeholder="Any"></label><label>Data quality<select id="quality"><option value="all">All rows</option><option value="clean">Plausible only</option><option value="questionable">Questionable only</option><option value="error">Likely erroneous only</option><option value="noerror">Hide likely erroneous</option><option value="flag">All flagged</option></select></label><button id="csv">Export CSV</button></div></div><details id="exclusions"><summary id="excludeSummary">Exclude stations or foods</summary><p class="muted">Uncheck stations to hide them across all dining halls (same station name). Use × Exclude food in any row to hide that food from all meals and stations. Exclusions are saved locally until you restore them or reset.</p><div class="exclusion-list" id="stationChecks"></div><button id="resetExclusions">Reset all exclusions</button><div class="exclusion-list" id="foodChips"></div></details></dialog><div class="controls" id="tabs"><button data-mode="all"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>All foods</span></button><button data-mode="protein"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 13h7l-1 9 8-11h-7z"/></svg><span>Lean protein</span></button><button data-mode="volume"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16c0 6-3.6 9-8 9s-8-3-8-9Z"/><path d="M8 8c-1-2 1-3 1-5M12 8c-1-2 1-3 1-5M16 8c-1-2 1-3 1-5"/></svg><span>High volume</span></button><button data-mode="carbs"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22V3M12 8C7 8 5 5 5 3c5 0 7 3 7 5ZM12 13c5 0 7-3 7-5-5 0-7 3-7 5ZM12 18c-5 0-7-3-7-5 5 0 7 3 7 5Z"/></svg><span>Satiating carbs</span></button></div><label id="volumeControl" hidden>Volume category<select id="volumeCategory"><option value="cooked">Cooked vegetable sides</option><option value="raw">Raw vegetables and salad</option><option value="fruit">Fruit</option></select></label><p id="loadStatus" class="muted"></p><h3 id="sectionTitle">All foods</h3><details id="sourceInfo"><summary>Ranking method &amp; data notes</summary><p id="method" class="muted"></p><p>UMD published values unless labeled USDA reference estimate. Quality checks are heuristics. Do not rely on this site for allergen safety. <a href="https://nutrition.umd.edu/">Official UMD nutrition</a>.</p></details><p id="count"></p><button id="restoreRank" hidden>Restore suggested order</button><button id="rankToggle" hidden>Show all ranked options</button><div id="mobileSort"><label>Sort by<select id="mobileSortKey"></select></label><button id="mobileDirection" aria-label="Change sort direction">↓</button></div><section id="featured" hidden></section><section id="mobileList" class="food-list"></section><div class="table-wrap"><table id="table"></table></div></main>`;
   const $=id=>root.getElementById(id);
-  if(matchMedia('(max-width:650px)').matches)$('advancedFilters').open=false;
+  $('openFilters').onclick=()=>$('filtersDialog').showModal();
+  $('closeFilters').onclick=()=>$('filtersDialog').close();
   function options(el,values,previous=''){el.replaceChildren(new Option('All',''));const order=['Breakfast','Brunch','Lunch','Dinner','Unknown'];for(const v of [...new Set(values)].sort((a,b)=>el.id==='meal'?(order.indexOf(a)<0?99:order.indexOf(a))-(order.indexOf(b)<0?99:order.indexOf(b)):a.localeCompare(b)))el.add(new Option(v,v));if([...el.options].some(o=>o.value===previous))el.value=previous;}
   const strings=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'):[];
   const excludedFoods=new Set(strings(preferences.foods)),excludedStations=new Set(strings(preferences.stations));
@@ -259,6 +326,53 @@ a,#table td:first-child a{color:#f9cf79;text-underline-offset:3px}
     return null;
   }
   const cols=[['hall','Dining hall'],['food','Food'],['serving','Serving'],['grams','Weight (g)'],['meal','Meal'],['station','Station'],['cal','Calories'],['p','Protein (g)'],['carb','Carbs (g)'],['fat','Fat (g)'],['ratio','P/100 kcal'],['quality','Data quality'],['flags','Data flags'],['score','Recommendation score'],['reason','Why recommended']];
+
+  function renderMobile(){
+    const list=$('mobileList'), featured=$('featured');
+    list.replaceChildren();featured.replaceChildren();
+    $('sectionTitle').textContent=({all:'Browse foods',protein:'Lean protein',volume:'High volume',carbs:'Satiating carbs'})[mode];
+    const el=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;};
+    const fmt=v=>v==null?'—':String(+v.toFixed(1));
+    const location=r=>compactLocations(r.locations).join(' · ');
+    featured.hidden=mode==='all'||!shown.length;
+    if(!featured.hidden){
+      const track=el('div','featured-track');
+      shown.slice(0,3).forEach((r,i)=>{
+        const card=el('article','featured-card');card.append(el('div','rank','Option '+(i+1)),el('h4','',r.food));
+        const metric=mode==='protein'?r.ratio:mode==='volume'?r.density:r.score;
+        card.append(el('div','hero-number',fmt(metric)),el('div','hero-unit',mode==='protein'?'g protein / 100 kcal':mode==='volume'?'kcal / 100 g':'recommendation score'),el('div','location',location(r)));
+        track.append(card);
+      });featured.append(track);
+    }
+    if(!shown.length){list.append(el('p','muted','No matching foods. Try changing your filters or display basis.'));return;}
+    for(const r of shown){
+      const article=el('article','food-row'), main=el('div','row-main'), left=el('div','');
+      left.append(el('h4','',r.food),el('div','location',location(r)));
+      const calories=el('div','calorie',fmt(r.cal));calories.append(el('small','',$('basis').value==='100g'?'kcal / 100 g':'kcal / serving'));main.append(left,calories);article.append(main);
+      const macros=el('div','macro-line');
+      for(const [k,l,cls] of [['p','P','p'],['carb','C','c'],['fat','F','f']]){
+        const item=el('span',cls);item.append(el('strong','',fmt(r[k])+(r[k]==null?'':'g')),document.createTextNode(' '+l));macros.append(item);
+      }
+      macros.append(el('span','ratio',fmt(r.ratio)+' P/100 kcal'));article.append(macros);
+      if(r.severity)article.append(el('div','warning',r.quality+(r.reference?' · USDA estimate':'')));
+      const details=el('details',''),summary=el('summary','','Serving & details'),body=el('div','detail-content');
+      body.append(el('div','','Serving: '+r.serving+(r.grams?' ('+Math.round(r.grams)+' g)':'')));
+      if(r.flags)body.append(el('div','warning',r.flags));
+      if(r.tags)body.append(el('div','',r.tags));
+      if(r.reason)body.append(el('div','',r.reason));
+      if(r.reference){
+        body.append(el('div','','USDA estimate: '+r.reference+'; published values: '+fmt(r.umdCal)+' kcal, '+fmt(r.umdP)+'g P, '+fmt(r.umdCarb)+'g C, '+fmt(r.umdFat)+'g F.'));
+        const a=el('a','','USDA reference');a.href=r.referenceUrl;a.target='_blank';a.rel='noopener noreferrer';body.append(a);
+      }
+      if(r.url&&r.url.startsWith('https://nutrition.umd.edu/label.aspx?')){const a=el('a','','Official nutrition label');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';body.append(a);}
+      const actions=el('div','detail-actions'),hide=el('button','','Hide food'),station=el('select','');
+      hide.onclick=()=>{excludedFoods.add(foodKey(r));render();};
+      station.setAttribute('aria-label','Hide station for '+r.food);station.add(new Option('Hide station…',''));
+      for(const n of [...new Set(r.locations.map(l=>l.station))].sort())station.add(new Option(n,n));
+      station.onchange=()=>{if(station.value){excludedStations.add(station.value);render();}};
+      actions.append(hide,station);body.append(actions);details.append(summary,body);article.append(details);list.append(article);
+    }
+  }
   function render(){const basis=$('basis').value;const min=Number($('minP').value||0),maxC=$('maxC').value===''?Infinity:Number($('maxC').value),maxF=$('maxF').value===''?Infinity:Number($('maxF').value);const q=$('quality').value;
     persist();
     exclusionUI();
@@ -280,6 +394,7 @@ a,#table td:first-child a{color:#f9cf79;text-underline-offset:3px}
     for(const b of root.querySelectorAll('[data-mode]')){b.setAttribute('aria-pressed',String(b.dataset.mode===mode));}
     shown.sort((a,b)=>{if(mode==='volume'&&key==='volumeOrder')return volumeOrder(a,b);const x=a[key],y=b[key];if(x==null)return y==null?0:1;if(y==null)return -1;return (typeof x==='string'?x.localeCompare(y):x-y)*(desc?-1:1);});
     $('count').textContent=`${shown.length}${mode==='all'?'':` of ${rankedCount} ranked options`} grouped food options / ${data.length} distinct menu placements (all meals and halls) • ${shown.filter(r=>r.severity===0).length} plausible / ${shown.filter(r=>r.severity===1).length} questionable / ${shown.filter(r=>r.severity===2).length} likely erroneous`+(basis==='100g'?` • ${excluded} selected rows lack weight and are excluded`:'')+(data.some(r=>r.meal==='Unknown'||r.station==='Unknown')?' • Some meal/station labels could not be determined.':'');
+    renderMobile();
     const t=$('table');t.replaceChildren();
     const visible=mode==='volume'?[['food','Food / location'],['density','Cal/100 g'],...(basis==='serving'?[['cal','Cal/serving']]:[]),['p','P (g)'],['carb','C (g)'],['fat','F (g)']]:[['food','Food / location'],['cal',basis==='100g'?'Cal/100 g':'Cal/serving'],['p','P (g)'],['carb','C (g)'],['fat','F (g)'],['ratio','P/100']]; if(mode==='carbs')visible.splice(visible.findIndex(c=>c[0]==='ratio'),1);
     const sortOptions=visible.map(([k,label])=>[k==='density'?'density':k,label]);
@@ -313,7 +428,7 @@ a,#table td:first-child a{color:#f9cf79;text-underline-offset:3px}
   $('mobileDirection').onclick=()=>{if(key==='volumeOrder')key='density';desc=!desc;render();};
   $('restoreRank').onclick=()=>{key=mode==='volume'?'volumeOrder':mode==='protein'?'ratio':'score';desc=mode!=='volume';render();};
   $('rankToggle').onclick=()=>{showAllRanked=!showAllRanked;render();};
-  for(const b of root.querySelectorAll('[data-mode]'))b.onclick=()=>{basisByMode[mode]=$('basis').value;mode=b.dataset.mode;$('basis').value=basisByMode[mode];showAllRanked=false;key=mode==='volume'?'volumeOrder':mode==='all'||mode==='protein'?'ratio':'score';desc=mode!=='volume';render();};
+  for(const b of root.querySelectorAll('[data-mode]'))b.onclick=()=>{window.scrollTo(0,0);basisByMode[mode]=$('basis').value;mode=b.dataset.mode;$('basis').value=basisByMode[mode];showAllRanked=false;key=mode==='volume'?'volumeOrder':mode==='all'||mode==='protein'?'ratio':'score';desc=mode!=='volume';render();};
   $('hall').onchange=()=>{refreshMeals($('meal').value);render();};
   $('meal').onchange=()=>{refreshStations();render();};
   for(const id of ['station','search','minP','maxC','maxF','quality','volumeCategory'])$(id).oninput=render;
