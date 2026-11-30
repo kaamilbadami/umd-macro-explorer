@@ -1,0 +1,60 @@
+name: Chrome Web Store release
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Submit to Google for review (otherwise package only)
+        type: boolean
+        default: false
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: chrome-web-store
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      ITEM_ID: eompkekkbbeabndgbmkfpjmhofiohabb
+      PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+      PUBLISH_ENABLED: ${{ vars.CWS_PUBLISH_ENABLED }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and package
+        run: |
+          node --check content.js
+          python3 - <<'PY'
+          import json, os, zipfile
+          from pathlib import Path
+          m=json.loads(Path('manifest.json').read_text())
+          assert m['manifest_version']==3
+          assert m.get('permissions')==['storage']
+          assert not m.get('host_permissions')
+          assert all(s.startswith('https://marrowhealthapp.com/campus/umd') for c in m['content_scripts'] for s in c['matches'])
+          version=m['version']
+          if os.environ['GITHUB_REF_TYPE']=='tag':
+              assert os.environ['GITHUB_REF_NAME']=='v'+version
+          files={'manifest.json','content.js'}
+          files.update(m.get('icons',{}).values())
+          for c in m['content_scripts']:
+              files.update(c.get('js',[])); files.update(c.get('css',[]))
+          with zipfile.ZipFile('extension.zip','w',zipfile.ZIP_DEFLATED) as z:
+              for f in sorted(files):
+                  assert Path(f).is_file(), f
+                  z.write(f,f)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chrome-extension
+          path: extension.zip
+      - name: Submit release
+        if: vars.CWS_PUBLISH_ENABLED == 'true' && (github.ref_type == 'tag' || inputs.publish == true)
+        env:
+          CWS_SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT }}
+        run: |
+          test -n "$PUBLISHER_ID"
+          test -n "$CWS_SERVICE_ACCOUNT"
+          python3 -m pip install --quiet 'google-auth>=2,<3' requests
+          python3 scripts/publish.py
