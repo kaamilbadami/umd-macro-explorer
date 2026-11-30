@@ -1,6 +1,6 @@
 # UMD Macro Explorer
 
-A lightweight Chrome extension for comparing published nutrition information across the University of Maryland's three dining halls. Built to make daily meal planning easier.
+A lightweight Chrome extension and userscript for comparing published nutrition information across the University of Maryland's three dining halls. Built to make daily meal planning easier.
 
 ## Features
 
@@ -13,6 +13,16 @@ A lightweight Chrome extension for comparing published nutrition information acr
 
 ## Installation
 
+### Tampermonkey (recommended during active development)
+
+1. Install [Tampermonkey](https://www.tampermonkey.net/).
+2. Disable any installed Macro Explorer Chrome extension to avoid conflicts.
+3. [Install the userscript](https://raw.githubusercontent.com/kaamilbadami/umd-macro-explorer/main/umd-macro-explorer.user.js) and refresh Marrow. Enable userscript execution in Chrome if prompted.
+
+Tampermonkey checks GitHub for newer userscript versions automatically. You can also check for updates manually from its dashboard. Preferences are stored separately from the Chrome extension.
+
+### Unpacked Chrome extension
+
 Requires Chrome and Git. Clone this repository:
 
 ```bash
@@ -23,11 +33,13 @@ Open `chrome://extensions`, enable Developer mode, select **Load unpacked**, and
 
 ## Updates
 
-On Windows, double-click `update.bat` in the cloned folder, or run `git pull --ff-only` from that folder. Reload the extension on `chrome://extensions` and refresh Marrow. Keep the same installed folder to preserve preferences.
+Userscript releases must increment `@version` and synchronize the userscript body with `content.js` (replace Chrome storage calls with `GM.getValue` / `GM.setValue`). Both distributions use the same core logic. Automatic Chrome Web Store publishing is separate and remains disabled during development.
+
+For the unpacked extension, on Windows, double-click `update.bat` in the cloned folder, or run `git pull --ff-only` from that folder. Reload the extension on `chrome://extensions` and refresh Marrow. Keep the same installed folder to preserve preferences.
 
 ## Architecture and privacy
 
-Manifest V3 content script; plain JavaScript, DOM parsing, a Shadow DOM interface and Chrome local storage. The script retrieves the three public menus on demand from the same origin and processes results in the browser. No backend, telemetry, remote code, browsing history or clipboard permissions. Site matching is restricted to UMD Marrow pages.
+Manifest V3 content script; plain JavaScript, DOM parsing, a Shadow DOM interface and isolated local preference storage (Chrome storage or Tampermonkey GM storage). The script retrieves the three public menus on demand from the same origin and processes results in the browser. No backend, telemetry, remote code, browsing history or clipboard permissions. Site matching is restricted to UMD Marrow pages.
 
 ## Data and limitations
 
