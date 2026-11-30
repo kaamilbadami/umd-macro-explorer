@@ -36,9 +36,18 @@ async function openExplorer(preferences) {
     const values=Object.fromEntries(['cal','p','carb','fat'].map(k=>[k,ref[k]*r.grams/100]));
     return {...r,...values,ratio:100*ref.p/ref.cal,umdCal:original.cal,umdP:original.p,umdCarb:original.carb,umdFat:original.fat,reference:ref.source,referenceUrl:ref.url};
   }
-  const response=await fetch('./data.json',{cache:'no-cache'});
-  if(!response.ok)throw Error('Data unavailable: HTTP '+response.status);
-  const snapshot=await response.json();
+  // Read the current public snapshot directly: bot commits do not necessarily trigger branch-based Pages builds.
+  let snapshot;
+  for(const url of ['https://raw.githubusercontent.com/kaamilbadami/umd-macro-explorer/main/docs/data.json','./data.json']){
+    try{
+      const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+      if(!response.ok)throw Error('HTTP '+response.status);
+      const candidate=await response.json();
+      if(!Array.isArray(candidate.labels)||!candidate.labels.length)throw Error('Invalid snapshot');
+      if(!snapshot||Date.parse(candidate.retrieved_at)>Date.parse(snapshot.retrieved_at))snapshot=candidate;
+    }catch(e){console.warn('Snapshot source unavailable',url,e);}
+  }
+  if(!snapshot)throw Error('Data unavailable from both sources');
   if(!Array.isArray(snapshot.labels))throw Error('Invalid menu snapshot');
   const finite=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
   const servingRe=/^(\d+(?:\.\d+)?(?:\s+\d+\/\d+|\/\d+)?)\s*(oz|grams?|g)\b/i;
