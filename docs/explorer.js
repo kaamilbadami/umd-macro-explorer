@@ -237,6 +237,14 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
 .food-row a{color:#f1cc88}
 #filtersDialog{margin:auto auto 0;max-height:88dvh;width:100%;border-radius:22px 22px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
 }
+@media(max-width:650px){
+.food-row .primary-metric{text-align:right;flex:0 0 auto;max-width:42%;font-size:25px;letter-spacing:-.8px;font-weight:750;color:#ff9ba1;font-variant-numeric:tabular-nums}
+.food-row .primary-metric small{display:block;font-size:10px;font-weight:500;line-height:1.35;color:#a2a7b2;letter-spacing:0;white-space:normal}
+.macro-line{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:10px}
+.macro-line span{font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.macro-line .energy{color:#c4d7f7}
+.featured-card .macro-line{margin:12px 0 4px}
+}
 </style><main><div class="top"><div><div class="brand-kicker">UMD DINING</div><h2>Macro Explorer</h2></div><button id="openFilters" aria-haspopup="dialog">Filters ☷</button></div><div class="controls" id="primaryFilters"><label>Search<input id="search" placeholder="Food name"></label><label>Dining hall<select id="hall"></select></label><label>Meal<select id="meal"></select></label></div><dialog id="filtersDialog" aria-labelledby="filterTitle"><div class="drawer-head"><h3 id="filterTitle">Filters</h3><button id="closeFilters">Done</button></div><div id="advancedFilters"><div class="controls"><label>Station<select id="station"></select></label><label>Display basis<select id="basis"><option value="serving">Per serving</option><option value="100g">Per 100 g</option></select></label><label>Min protein (g)<input id="minP" type="number" min="0" value="0"></label><label>Max calories<input id="maxC" type="number" min="0" placeholder="Any"></label><label>Max fat (g)<input id="maxF" type="number" min="0" placeholder="Any"></label><label>Data quality<select id="quality"><option value="all">All rows</option><option value="clean">Plausible only</option><option value="questionable">Questionable only</option><option value="error">Likely erroneous only</option><option value="noerror">Hide likely erroneous</option><option value="flag">All flagged</option></select></label><button id="csv">Export CSV</button></div></div><details id="exclusions"><summary id="excludeSummary">Exclude stations or foods</summary><p class="muted">Uncheck stations to hide them across all dining halls (same station name). Use × Exclude food in any row to hide that food from all meals and stations. Exclusions are saved locally until you restore them or reset.</p><div class="exclusion-list" id="stationChecks"></div><button id="resetExclusions">Reset all exclusions</button><div class="exclusion-list" id="foodChips"></div></details></dialog><div class="controls" id="tabs"><button data-mode="all"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>All foods</span></button><button data-mode="protein"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 13h7l-1 9 8-11h-7z"/></svg><span>Lean protein</span></button><button data-mode="volume"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16c0 6-3.6 9-8 9s-8-3-8-9Z"/><path d="M8 8c-1-2 1-3 1-5M12 8c-1-2 1-3 1-5M16 8c-1-2 1-3 1-5"/></svg><span>High volume</span></button><button data-mode="carbs"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22V3M12 8C7 8 5 5 5 3c5 0 7 3 7 5ZM12 13c5 0 7-3 7-5-5 0-7 3-7 5ZM12 18c-5 0-7-3-7-5 5 0 7 3 7 5Z"/></svg><span>Satiating carbs</span></button></div><label id="volumeControl" hidden>Volume category<select id="volumeCategory"><option value="cooked">Cooked vegetable sides</option><option value="raw">Raw vegetables and salad</option><option value="fruit">Fruit</option></select></label><p id="loadStatus" class="muted"></p><h3 id="sectionTitle">All foods</h3><details id="sourceInfo"><summary>Ranking method &amp; data notes</summary><p id="method" class="muted"></p><p>UMD published values unless labeled USDA reference estimate. Quality checks are heuristics. Do not rely on this site for allergen safety. <a href="https://nutrition.umd.edu/">Official UMD nutrition</a>.</p></details><p id="count"></p><button id="restoreRank" hidden>Restore suggested order</button><button id="rankToggle" hidden>Show all ranked options</button><div id="mobileSort"><label>Sort by<select id="mobileSortKey"></select></label><button id="mobileDirection" aria-label="Change sort direction">↓</button></div><section id="featured" hidden></section><section id="mobileList" class="food-list"></section><div class="table-wrap"><table id="table"></table></div></main>`;
   const $=id=>root.getElementById(id);
   $('openFilters').onclick=()=>$('filtersDialog').showModal();
@@ -334,13 +342,29 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     const el=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;};
     const fmt=v=>v==null?'—':String(+v.toFixed(1));
     const location=r=>compactLocations(r.locations).join(' · ');
+    const basisLabel=$('basis').value==='100g'?'per 100 g':'per serving';
+    const metricFor=r=>{
+      const metrics={ratio:[r.ratio,'g protein / 100 kcal'],volumeOrder:[r.density,'kcal / 100 g'],density:[r.density,'kcal / 100 g'],score:[r.score,'satiety score'],cal:[r.cal,'kcal · '+basisLabel],p:[r.p,'g protein · '+basisLabel],carb:[r.carb,'g carbs · '+basisLabel],fat:[r.fat,'g fat · '+basisLabel]};
+      return metrics[key]||[null,''];
+    };
+    const macroLine=r=>{
+      const line=el('div','macro-line');
+      for(const [k,l,cls] of [['cal','kcal','energy'],['p','P','p'],['carb','C','c'],['fat','F','f']]){
+        const item=el('span',cls);
+        item.append(el('strong','',fmt(r[k])+(k!=='cal'&&r[k]!=null?'g':'')),document.createTextNode(' '+l));
+        line.append(item);
+      }
+      line.setAttribute('aria-label','Calories and macros '+basisLabel);
+      return line;
+    };
     featured.hidden=mode==='all'||!shown.length;
     if(!featured.hidden){
       const track=el('div','featured-track');
       shown.slice(0,3).forEach((r,i)=>{
         const card=el('article','featured-card');card.append(el('div','rank','Option '+(i+1)),el('h4','',r.food));
-        const metric=mode==='protein'?r.ratio:mode==='volume'?r.density:r.score;
-        card.append(el('div','hero-number',fmt(metric)),el('div','hero-unit',mode==='protein'?'g protein / 100 kcal':mode==='volume'?'kcal / 100 g':'recommendation score'),el('div','location',location(r)));
+        const [metric,unit]=metricFor(r);
+        if(unit)card.append(el('div','hero-number',fmt(metric)),el('div','hero-unit',unit));
+        card.append(macroLine(r),el('div','location',location(r)));
         track.append(card);
       });featured.append(track);
     }
@@ -348,12 +372,10 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     for(const r of shown){
       const article=el('article','food-row'), main=el('div','row-main'), left=el('div','');
       left.append(el('h4','',r.food),el('div','location',location(r)));
-      const calories=el('div','calorie',fmt(r.cal));calories.append(el('small','',$('basis').value==='100g'?'kcal / 100 g':'kcal / serving'));main.append(left,calories);article.append(main);
-      const macros=el('div','macro-line');
-      for(const [k,l,cls] of [['p','P','p'],['carb','C','c'],['fat','F','f']]){
-        const item=el('span',cls);item.append(el('strong','',fmt(r[k])+(r[k]==null?'':'g')),document.createTextNode(' '+l));macros.append(item);
-      }
-      macros.append(el('span','ratio',fmt(r.ratio)+' P/100 kcal'));article.append(macros);
+      const [metric,unit]=metricFor(r);
+      main.append(left);
+      if(unit){const primary=el('div','primary-metric',fmt(metric));primary.append(el('small','',unit));main.append(primary);}
+      article.append(main,macroLine(r));
       if(r.severity)article.append(el('div','warning',r.quality+(r.reference?' · USDA estimate':'')));
       const details=el('details',''),summary=el('summary','','Serving & details'),body=el('div','detail-content');
       body.append(el('div','','Serving: '+r.serving+(r.grams?' ('+Math.round(r.grams)+' g)':'')));
