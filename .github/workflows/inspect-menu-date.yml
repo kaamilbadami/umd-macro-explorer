@@ -1,0 +1,60 @@
+name: Inspect UMD menu dates
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/inspect-menu-date.yml'
+permissions:
+  contents: read
+concurrency:
+  group: nutrition-refresh
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests beautifulsoup4
+      - name: Inspect exact request variants
+        run: |
+          PYTHONPATH=scripts python - <<'PY'
+          import requests,time,hashlib,re
+          from urllib.robotparser import RobotFileParser
+          from bs4 import BeautifulSoup
+          from umd_structured import parse_structured_menu
+          base="https://nutrition.umd.edu/"
+          agent="UMD-Macro-Explorer"
+          s=requests.Session()
+          s.headers["User-Agent"]=agent+"/0.3 (+https://github.com/kaamilbadami/umd-macro-explorer)"
+          r=s.get(base+"robots.txt",timeout=20,allow_redirects=False)
+          if r.status_code not in (200,404): raise RuntimeError("Robots policy unavailable")
+          robots=RobotFileParser()
+          robots.parse(r.text.splitlines() if r.status_code==200 else [])
+          delay=max(3,robots.crawl_delay(agent) or 0,robots.crawl_delay("*") or 0)
+          for a in (agent,"*"):
+              rate=robots.request_rate(a)
+              if rate and rate.requests: delay=max(delay,rate.seconds/rate.requests)
+          for query in ["11/30/2026","12/1/2026","12%2F01%2F2026"]:
+              url=base+"?locationNum=16&dtdate="+query
+              if not robots.can_fetch(agent,url): raise RuntimeError("Disallowed")
+              time.sleep(delay)
+              r=s.get(url,timeout=20,allow_redirects=False)
+              print("URL",r.url,"status",r.status_code)
+              if r.status_code!=200: raise RuntimeError("Stopping on non-200")
+              soup=BeautifulSoup(r.text,"html.parser")
+              for select in soup.find_all("select"):
+                  print("SELECT",select.get("id"),select.get("name"),[(o.get("value"),o.get_text(" ",strip=True),o.has_attr("selected")) for o in select.find_all("option")][:12])
+              for node in soup.find_all(["input","h1","h2","h3","h4"]):
+                  v=str(node.get("value",""))+" "+node.get_text(" ",strip=True)
+                  if re.search(r"\d{1,2}/\d{1,2}/2026|December|November",v,re.I): print("DATE NODE",node.name,node.get("id"),v[:250])
+              for script in soup.find_all("script"):
+                  for line in (script.string or "").splitlines():
+                      if re.search(r"dtdate|12/1/2026|datepicker|selectedDate",line,re.I): print("DATE SCRIPT",line.strip()[:400])
+              rows,stats=parse_structured_menu(r.text,"South Campus")
+              signature=hashlib.sha256(repr(sorted((x["recipe_portion"],x["meal"],x["station"]) for x in rows)).encode()).hexdigest()
+              print("MENU",len(rows),signature,stats,"sample",[(x["food"],x["recipe_portion"]) for x in rows[:5]])
+          PY
