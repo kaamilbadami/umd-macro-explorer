@@ -50,3 +50,5 @@ jobs:
           retention-days: 7
 
 # Revalidate future menu dropdown parsing.
+
+# Collect distinct future menus using validated date endpoint.
