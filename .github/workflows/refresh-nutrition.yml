@@ -48,3 +48,5 @@ jobs:
             docs/data.json
             docs/future.json
           retention-days: 7
+
+# Revalidate future menu dropdown parsing.
