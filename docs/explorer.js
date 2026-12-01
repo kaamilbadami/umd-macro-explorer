@@ -25,6 +25,20 @@ function portionWarning(food,serving,cal) {
 function isPlainPotatoDish(food) {
   return /\bpotato(?:es)?\b/i.test(food) && !/\b(?:roll|bread|chips?|soup|fish|swai|cod|salmon|tilapia|catfish|tuna|chicken|beef|pork|turkey|shrimp|lamb|sausage|stew|casserole|curry|tangine|tagine|pie|salad|hash|beans?|lentils?)\b/i.test(food) && /^(?:(?:fresh|seasoned|roasted|baked|mashed|boiled|steamed|grilled|garlic|herb|red|white|sweet|baby|gold|yukon|russet|fingerling|butter|buttered|diced|sliced|wedges|home|fried|breakfast)\s+)*potato(?:es)?(?:\s+(?:wedges|roasted|mashed|baked|boiled|steamed|with herbs))?$/i.test(food.trim());
 }
+// Conservative screening thresholds, not measured recipe composition or corrections.
+function proteinDensityWarning(food, grams, protein) {
+  if (!Number.isFinite(grams) || grams<=0 || !Number.isFinite(protein) || protein<0) return null;
+  const n=food.toLowerCase(), density=100*protein/grams;
+  // Exclude dried/concentrated products and plant-based meat analogues from meat-specific rules.
+  if (/\b(?:jerky|dried|dehydrated|powder|protein isolate|protein concentrate|vegan|vegetarian|plant[- ]based|seitan|meatless|imitation)\b/.test(n)) return null;
+  const meat=/\b(?:chicken|turkey|beef|pork|lamb|tilapia|salmon|cod|shrimp|fish|tuna)\b/.test(n);
+  if (!meat) return null;
+  const mixed=/\b(?:string beans?|green beans?|broccoli|vegetables?|peppers?|onions?|stir[- ]?fry|with|rice|pasta|noodles?|salad|stew|curry|casserole|sandwich|wrap|burrito)\b/.test(n);
+  const threshold=mixed?32:36;
+  if(density>threshold) return {level:1,message:'Unusually high protein density for '+(mixed?'a mixed meat/vegetable dish':'a cooked meat or seafood dish')+': '+density.toFixed(1)+' g/100 g (screening threshold '+threshold+' g/100 g); verify serving weight and recipe yield. Published values retained.'};
+  return null;
+}
+
 async function openExplorer(preferences) {
   const rows=[];
   // Curated USDA SR Legacy reference values per 100 g. Exact names only.
@@ -96,6 +110,8 @@ async function openExplorer(preferences) {
         if(isPlainPotatoDish(food)&&carbs!==null&&carbs<5)flag(1,'Low carbohydrate density for potato dish');
         if(/chicken|beef|turkey|pork|shrimp|cod|salmon/i.test(food)&&!/soup|sauce|gravy|broth|dressing/i.test(food)&&density<30)flag(1,'Low energy density for meat dish');
         if(protein!==null&&protein>90)flag(2,'Extremely high protein by weight');
+        const proteinWarning=proteinDensityWarning(food,grams,p);
+        if(proteinWarning)flag(proteinWarning.level,proteinWarning.message);
       }
       if(cal!==null&&/cheesecake/i.test(food)&&/each|ea\b|slice/i.test(serving)&&cal<80)flag(1,'Low calories for a cheesecake portion; size may vary');
       const portionIssue=cal===null?'':portionWarning(food,serving,cal);if(portionIssue)flag(cal>1500?2:1,portionIssue);
