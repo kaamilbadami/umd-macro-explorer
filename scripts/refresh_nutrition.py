@@ -9,7 +9,6 @@ from urllib.parse import urlencode
 from urllib.robotparser import RobotFileParser
 from zoneinfo import ZoneInfo
 import requests
-from bs4 import BeautifulSoup
 from umd_structured import BASE, HALLS, parse_structured_menu, parse_structured_label
 
 CACHE = Path("nutrition-cache.json")
@@ -60,30 +59,11 @@ def main():
         if r.status_code != 200:
             raise RuntimeError(f"HTTP {r.status_code}; stopping collection")
         return r.text
-    def menu_for(date, require_date=False):
+    def menu_for(date):
         rows = []
         for hall, number in HALLS.items():
             url = BASE+"?"+urlencode({"locationNum":number,"dtdate":date.strftime("%m/%d/%Y")})
             html = get(url)
-            if require_date:
-                soup = BeautifulSoup(html, "html.parser")
-                expected = {date.strftime("%m/%d/%Y"), f"{date.month}/{date.day}/{date.year}", date.isoformat()}
-                fields = soup.select('input[name="dtdate"], input[id*="date" i], input[name*="date" i], select option[selected]')
-                # Restrict selected options to date-shaped values or text.
-                for select in soup.select("select"):
-                    selected = select.select("option[selected]")
-                    if not selected:
-                        first = select.select_one("option")
-                        selected = [first] if first else []
-                    for option in selected:
-                        if option.get_text(" ",strip=True) in expected or str(option.get("value","")).strip() in expected:
-                            fields.append(option)
-                values = {str(field.get("value","")).strip() for field in fields} | {field.get_text(" ",strip=True) for field in fields if field.name == "option"}
-                headings = [x.get_text(" ",strip=True) for x in soup.select("h1,h2,h3,h4,.menu-date")]
-                display = {date.strftime("%A, %B %d, %Y"), f"{date:%A, %B} {date.day}, {date.year}"}
-                if not (expected & values or any(any(d in h for d in expected | display) for h in headings)):
-                    print(f"Unconfirmed date {date} for {hall}; date fields: {sorted(values)}")
-                    return None
             placements, stats = parse_structured_menu(html, hall)
             if not placements or stats["issues"] or stats["uncovered_links"] or any(not r["meal"] or not r["station"] for r in placements):
                 return None
@@ -93,6 +73,9 @@ def main():
     if not rows:
         raise RuntimeError("Incomplete current menu; retaining previous snapshot")
     recipes = {r["recipe_portion"]:r for r in rows}
+    def signature(items):
+        return sorted((r["hall"],r["meal"],r["station"],r["recipe_portion"]) for r in items)
+    current_signature = signature(rows)
     old = json.loads(FUTURE.read_text()) if FUTURE.exists() else {}
     future = {k:v for k,v in old.get("menus",{}).items()
               if day.isoformat()<k<=(day+timedelta(days=6)).isoformat()}
@@ -102,13 +85,13 @@ def main():
         for offset in range(1,7):
             date = day+timedelta(days=offset)
             try:
-                upcoming = menu_for(date, require_date=True)
-                if upcoming:
+                upcoming = menu_for(date)
+                if upcoming and signature(upcoming) != current_signature and all(signature(upcoming) != signature(m['labels']) for k,m in future.items() if k != date.isoformat()):
                     future[date.isoformat()] = {"date":date.isoformat(),"retrieved_at":datetime.now(timezone.utc).isoformat(),"labels":upcoming}
-                    print(f"Verified future menu {date}: {len(upcoming)} placements")
+                    print(f"Distinct requested future menu {date}: {len(upcoming)} placements")
                 else:
                     future.pop(date.isoformat(),None)
-                    print(f"Future menu unavailable or unconfirmed: {date}")
+                    print(f"Future menu unavailable or duplicate: {date}")
             except (RuntimeError, requests.RequestException) as exc:
                 future_error = str(exc)
                 break
