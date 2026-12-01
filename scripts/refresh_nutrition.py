@@ -68,8 +68,17 @@ def main():
             if require_date:
                 soup = BeautifulSoup(html, "html.parser")
                 expected = {date.strftime("%m/%d/%Y"), f"{date.month}/{date.day}/{date.year}", date.isoformat()}
-                fields = soup.select('input[name="dtdate"], input[id*="date" i], input[name*="date" i], select[name="dtdate"] option[selected]')
-                values = {str(field.get("value","")).strip() for field in fields}
+                fields = soup.select('input[name="dtdate"], input[id*="date" i], input[name*="date" i], select option[selected]')
+                # Restrict selected options to date-shaped values or text.
+                for select in soup.select("select"):
+                    selected = select.select("option[selected]")
+                    if not selected:
+                        first = select.select_one("option")
+                        selected = [first] if first else []
+                    for option in selected:
+                        if option.get_text(" ",strip=True) in expected or str(option.get("value","")).strip() in expected:
+                            fields.append(option)
+                values = {str(field.get("value","")).strip() for field in fields} | {field.get_text(" ",strip=True) for field in fields if field.name == "option"}
                 headings = [x.get_text(" ",strip=True) for x in soup.select("h1,h2,h3,h4,.menu-date")]
                 display = {date.strftime("%A, %B %d, %Y"), f"{date:%A, %B} {date.day}, {date.year}"}
                 if not (expected & values or any(any(d in h for d in expected | display) for h in headings)):
