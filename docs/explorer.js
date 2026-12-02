@@ -1,3 +1,17 @@
+// Oil allowance is a tracking scenario, not a measured recipe correction or upper bound.
+function volumeOilScreen(r) {
+  const n=r.food.toLowerCase(), ing=(r.ingredients||'').toLowerCase();
+  const cooked=/roast|grill|saut[eé]|stir[- ]?fry|blister|brais|bak[e]|wilt|brown butter/.test(n);
+  const addedFat=/\b(?:oil|butter|ghee|shortening|margarine)\b/.test(ing)||/\b(?:butter|buttered|ghee|oil)\b/.test(n);
+  if(!r.grams||!Number.isFinite(r.fat)||!Number.isFinite(r.cal))return null;
+  if(cooked&&!ing&&!addedFat)return {unresolved:true,reason:'Cooking ingredients not yet available; added oil cannot be assessed.'};
+  if(!addedFat)return null;
+  const fat=100*r.fat/r.grams;
+  if(fat>=2)return null;
+  // Stress-test 0–5 g additional unaccounted fat per 100 g of reported food.
+  return {extraFat:5,extraCal:45,reason:'Added cooking fat listed, but reported fat is below 2 g/100 g. Conservative tracking scenario: allow up to 5 g additional fat (45 kcal) per 100 g; actual oil is unknown.'};
+}
+
 // Group only identical published nutrition and serving records, after filtering.
 function groupFoods(rows) {
   const groups = new Map();
@@ -95,7 +109,7 @@ function appendQualityGuidance(parent,r,basis){
   const block=document.createElement('div');block.className='quality-guidance';
   const title=document.createElement('strong');title.textContent='What to do';block.append(title);
   const advice=document.createElement('p');advice.textContent=qualityAdvice(r);block.append(advice);
-  const estimate=conditionalMacroRange(r,basis);
+  const estimate=conditionalMacroRange(r.original||r,basis);
   const label=document.createElement('strong');label.textContent=estimate?'Illustrative macro range (low confidence)':'Alternative estimate';block.append(label);
   const body=document.createElement('p');body.textContent=estimate?estimate.summary:r.reference?'A labeled USDA comparison is available below; it is not a measured recipe range.':!r.ingredients?'Not available: official ingredient list has not been collected or is missing.':'Not available: no sufficiently matched reference model or ingredient quantities.';block.append(body);
   if(estimate){const note=document.createElement('p');note.textContent=estimate.assumptions;block.append(note);for(const [name,url] of estimate.sources){const a=document.createElement('a');a.textContent=name;a.href=url;a.target='_blank';a.rel='noopener noreferrer';block.append(a,document.createTextNode(' '));}}
@@ -181,6 +195,8 @@ async function openExplorer(preferences) {
       if(cal!==null&&/cheesecake/i.test(food)&&/each|ea\b|slice/i.test(serving)&&cal<80)flag(1,'Low calories for a cheesecake portion; size may vary');
       const portionIssue=cal===null?'':portionWarning(food,serving,cal);if(portionIssue)flag(cal>1500?2:1,portionIssue);
       for(const message of ingredientWarnings(ingredients,grams,p,carb,fat))flag(1,message);
+      const oil=volumeOilScreen({food,ingredients,grams,fat,cal});
+      if(oil&&/roast|grill|saut[eé]|stir[- ]?fry|blister|brais|bak[e]|wilt|brown butter|steam/i.test(food)&&!/chicken|beef|turkey|pork|fish|shrimp|salmon|tofu|bread|cake|rice|pasta/i.test(food))flag(1,oil.reason);
       const quality=['Plausible','Questionable','Likely erroneous'][severity];
       rows.push({hall,food,serving,tags,ingredients,ingredientsChecked,grams,cal,p,carb,fat,recipe_portion:entry.recipe_portion,url:entry.url,ratio:cal>0&&p!==null?100*p/cal:null,...ctx,quality,severity,flags:flags.join('; ')});
   }
@@ -425,11 +441,14 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
       return {score:r.ratio,reason:`${r.ratio.toFixed(2)} g protein/100 kcal • ${proteinDensity===null?'Weight unknown':proteinDensity.toFixed(1)+' g protein/100 g'}${r.severity===1?' • Questionable published values':''}`};
     }
     if(mode==='volume'){
-      if(r.severity && !r.reference)return null;
       const group=volumeGroup(n);
       const category=$('volumeCategory').value;
       if(!group||density===null||!(category==='cookedFruit'?['cooked','fruit'].includes(group):group===category))return null;
-      return {density, fatDensity:100*r.fat/r.grams, score:-density, reason:`${group}; ${density.toFixed(1)} kcal/100 g; ${(100*r.fat/r.grams).toFixed(1)} g fat/100 g`};
+      const oil=volumeOilScreen(r);
+      if(oil?.unresolved)return null;
+      if(r.severity&&!r.reference&&(!oil||r.flags!==oil.reason))return null;
+      const conservative=density+(oil?.extraCal||0);
+      return {density:conservative, fatDensity:100*r.fat/r.grams+(oil?.extraFat||0), score:-conservative, oilScenario:oil, reason:oil?oil.reason:`${group}; ${density.toFixed(1)} kcal/100 g; ${(100*r.fat/r.grams).toFixed(1)} g fat/100 g`};
     }
     if(mode==='carbs'){
       if(r.severity && !r.reference)return null;
@@ -480,14 +499,16 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
       main.append(left);
       if(unit){const primary=el('div','primary-metric',fmt(metric));primary.append(el('small','',unit));main.append(primary);}
       article.append(main);
+      if(r.oilScenario)article.append(el('div','estimate-label','Conservative oil allowance · displayed calories and fat include +45 kcal / +5 g fat per 100 g (assumed, not measured)'));
       if(r.reference)article.append(el('div','estimate-label','USDA estimate · displayed macros and ranking use reference values'));
       article.append(macroLine(r));
-      if(r.severity&&!r.reference)article.append(el('div','warning',r.quality+' · UMD published values'));
-      const range=conditionalMacroRange(r,$('basis').value);
+      if(r.severity&&!r.reference&&!r.oilScenario)article.append(el('div','warning',r.quality+' · UMD published values'));
+      const range=conditionalMacroRange(r.original||r,$('basis').value);
       if(range&&!r.reference)article.append(el('div','estimate-label','Estimated range (low confidence): '+range.summary));
       const details=el('details',''),summary=el('summary','','Serving & details'),body=el('div','detail-content');
       body.append(el('div','','Serving: '+r.serving+(r.grams?' ('+Math.round(r.grams)+' g)':'')));
       if(r.flags)body.append(el('div','warning',r.flags));
+      if(r.oilScenario){const o=r.original;body.append(el('div','','Original UMD per serving: '+fmt(o.cal)+' kcal · '+fmt(o.fat)+' g fat. '+r.oilScenario.reason));}
       appendQualityGuidance(body,r,$('basis').value);
       if(r.tags)body.append(el('div','',r.tags));
       body.append(el('div','',r.ingredients?'Ingredients (UMD): '+r.ingredients:r.ingredientsChecked?'Ingredient list unavailable from UMD.':'Ingredient list not yet collected.'));
@@ -513,7 +534,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     const excluded=selected.filter(r=>!r.grams).length;
     shown=selected.filter(r=>basis==='serving'||r.grams).map(base=>{const r=base;const f=basis==='100g'?100/r.grams:1;return {...r,original:r,published:base,...Object.fromEntries(['cal','p','carb','fat'].map(k=>[k,r[k]===null?null:r[k]*f]))};}).filter(r=>r.food.toLowerCase().includes($('search').value.toLowerCase())&&(mode==='protein'||min===0||r.p!==null&&r.p>=min)&&(maxC===Infinity||r.cal!==null&&r.cal<=maxC)&&(maxF===Infinity||r.fat!==null&&r.fat<=maxF)&&(q==='all'||q==='clean'&&r.severity===0||q==='questionable'&&r.severity===1||q==='error'&&r.severity===2||q==='noerror'&&r.severity<2||q==='flag'&&r.severity>0));
     if(mode!=='all'){
-      shown=shown.map(r=>{const rec=recommendation(r.original);return rec?{...r,...rec}:null;}).filter(Boolean);
+      shown=shown.map(r=>{const rec=recommendation(r.original);if(!rec)return null; const factor=basis==='100g'?1:r.grams/100;return rec.oilScenario?{...r,...rec,cal:r.cal+rec.oilScenario.extraCal*factor,fat:r.fat+rec.oilScenario.extraFat*factor}: {...r,...rec};}).filter(Boolean).filter(r=>r.cal<=maxC&&r.fat<=maxF);
       shown.sort((a,b)=>mode==='volume'?volumeOrder(a,b):b.score-a.score);
     }
     shown=groupFoods(shown);
@@ -523,7 +544,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     $('rankToggle').hidden=mode==='all'||rankedCount<=5; $('restoreRank').hidden=mode==='all'||key===(mode==='volume'?'volumeOrder':mode==='protein'?'ratio':'score');
     $('rankToggle').textContent=showAllRanked?'Show top 5':`Show all ${rankedCount} ranked options`;
     $('minP').disabled=mode==='protein'; $('volumeControl').hidden=mode!=='volume';
-    $('method').textContent=({all:'Browse published and labeled reference values.',protein:'Ranked by protein per 100 kcal. '+(minProteinDensity()>0?'Minimum '+minProteinDensity()+' g protein per 100 g; unknown weights excluded.':'No density minimum; unknown weights included.')+' Adjust the density minimum in Filters. Zero-calorie entries cannot be ranked.',volume:'Cooked vegetables and fruit are ranked together by calories per 100 g (lowest first). Raw vegetables and salad are available separately. Cooking oil may vary; published calories are estimates. Macros use the selected display basis. Known weight required. Fruit without a published weight remains in All foods and may appear in Satiating carbs.',carbs:'Suggested order (not measured satiety): food category 40%, calorie density 30%, protein efficiency 15%, low fat share 15%. Fiber is unavailable. Compare per 100 g by default; switch to per serving for foods without known weights. Use a macro header or the mobile sort menu to change ordering.'})[mode]+(mode==='all'?'':mode==='protein'?' Flagged rows without a suitable reference are excluded from this ranking and remain in All foods.':' Likely erroneous rows and unmatched questionable rows excluded; reference estimates labeled.');
+    $('method').textContent=({all:'Browse published and labeled reference values.',protein:'Ranked by protein per 100 kcal. '+(minProteinDensity()>0?'Minimum '+minProteinDensity()+' g protein per 100 g; unknown weights excluded.':'No density minimum; unknown weights included.')+' Adjust the density minimum in Filters. Zero-calorie entries cannot be ranked.',volume:'Cooked vegetables and fruit are ranked together by calories per 100 g (lowest first). Raw vegetables and salad are available separately. Low reported fat with listed cooking oil may receive an explicit +5 g fat/+45 kcal per 100 g tracking allowance. This is a planning assumption, not a verified upper bound. Cooked dishes with unresolved oil information or other questionable values are excluded. Macros use the selected display basis. Known weight required. Fruit without a published weight remains in All foods and may appear in Satiating carbs.',carbs:'Suggested order (not measured satiety): food category 40%, calorie density 30%, protein efficiency 15%, low fat share 15%. Fiber is unavailable. Compare per 100 g by default; switch to per serving for foods without known weights. Use a macro header or the mobile sort menu to change ordering.'})[mode]+(mode==='all'?'':mode==='protein'?' Flagged rows without a suitable reference are excluded from this ranking and remain in All foods.':(mode==='volume'?' Unresolved questionable rows excluded; reference estimates and oil allowances labeled.':' Likely erroneous rows and unmatched questionable rows excluded; reference estimates labeled.'));
     for(const b of root.querySelectorAll('[data-mode]')){b.setAttribute('aria-pressed',String(b.dataset.mode===mode));}
     shown.sort((a,b)=>{if(mode==='volume'&&key==='volumeOrder')return volumeOrder(a,b);const x=a[key],y=b[key];if(x==null)return y==null?0:1;if(y==null)return -1;return (typeof x==='string'?x.localeCompare(y):x-y)*(desc?-1:1);});
     $('count').textContent=`${shown.length}${mode==='all'?'':` of ${rankedCount} ranked options`} grouped food options / ${data.length} distinct menu placements (all meals and halls) • ${shown.filter(r=>r.severity===0).length} plausible / ${shown.filter(r=>r.severity===1).length} questionable / ${shown.filter(r=>r.severity===2).length} likely erroneous`+(basis==='100g'?` • ${excluded} selected rows lack weight and are excluded`:'')+(data.some(r=>r.meal==='Unknown'||r.station==='Unknown')?' • Some meal/station labels could not be determined.':'');
@@ -546,6 +567,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
         if(k==='food'){
           const name=document.createElement('div');name.className='foodname';name.textContent=r.food;td.append(name);if(r.url&&r.url.startsWith('https://nutrition.umd.edu/label.aspx?')){const official=document.createElement('a');official.href=r.url;official.textContent='Official label';official.target='_blank';official.rel='noopener noreferrer';td.append(official);}
           const meta=document.createElement('div');meta.className='meta';meta.textContent=basis==='serving'?r.serving+(r.grams?' ('+Math.round(r.grams)+' g)':''):'';td.append(meta);for(const locationText of compactLocations(r.locations)){const line=document.createElement('div');line.className='meta';line.textContent=locationText;td.append(line);}
+          if(r.oilScenario){const note=document.createElement('div');note.className='estimate-label';note.textContent='Conservative oil allowance (assumed): +45 kcal and +5 g fat per 100 g. UMD per serving: '+fmt(r.original.cal)+' kcal, '+fmt(r.original.fat)+' g fat.';td.append(note);}
           if(r.severity){const q=document.createElement('div');q.className='quality';q.textContent=r.quality+': '+r.flags;td.append(q);appendQualityGuidance(td,r,basis);}
           if(r.reference){const badge=document.createElement('div');badge.className='estimate-label';badge.textContent='USDA estimate · displayed macros and ranking use reference values';td.append(badge);const note=document.createElement('div');note.className='quality';note.textContent='Reference estimate used ('+r.reference+'). UMD per serving: '+r.umdCal+' kcal, '+r.umdP+' g P, '+r.umdCarb+' g C, '+r.umdFat+' g F. ';const link=document.createElement('a');link.href=r.referenceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Source';note.append(link);td.append(note);}
 
