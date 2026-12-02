@@ -1,3 +1,47 @@
+// USDA SR Legacy raw edible portion, kcal, protein, carbohydrate, fat per 100 g.
+// Strict whole-name matching: never substitute a prepared dish based on a fruit/vegetable substring.
+const rawProduce=[
+['apple', 'apples?',52,.26,13.81,.17,182],['banana','bananas?',89,1.09,22.84,.33,118],
+['orange','oranges?',47,.94,11.75,.12,131],['pear','pears?',57,.36,15.23,.14,178],
+['grape','grapes?',69,.72,18.1,.16],['pineapple','pineapple',50,.54,13.12,.12],
+['watermelon','watermelon',30,.61,7.55,.15],['cantaloupe','cantaloupe',34,.84,8.16,.19],
+['honeydew','honeydew(?: melon)?',36,.54,9.09,.14],['strawberry','strawberr(?:y|ies)',32,.67,7.68,.30],
+['blueberry','blueberr(?:y|ies)',57,.74,14.49,.33],['raspberry','raspberr(?:y|ies)',52,1.2,11.94,.65],
+['blackberry','blackberr(?:y|ies)',43,1.39,9.61,.49],['peach','peaches|peach',39,.91,9.54,.25,150],
+['plum','plums?',46,.7,11.42,.28,66],['kiwi','kiwi(?:fruit)?',61,1.14,14.66,.52,69],
+['mango','mango(?:es|s)?',60,.82,14.98,.38],['broccoli','broccoli(?: florets)?',34,2.82,6.64,.37],
+['carrot','carrots?(?: sticks)?',41,.93,9.58,.24],['celery','celery(?: sticks)?',14,.69,2.97,.17],
+['cucumber','cucumbers?',15,.65,3.63,.11],['iceberg lettuce','(?:iceberg )?lettuce',14,.9,2.97,.14],
+['leaf lettuce','(?:green )?leaf lettuce',15,1.36,2.87,.15],['butterhead lettuce','bibb lettuce',13,1.35,2.23,.22],
+['romaine','romaine(?: lettuce)?',17,1.23,3.29,.30],['spinach','spinach',23,2.86,3.63,.39],
+['kale','kale',35,2.92,4.42,1.49],['white mushroom','(?:white |button )?mushrooms?',22,3.09,3.26,.34],
+['green bell pepper','green (?:bell )?peppers?',20,.86,4.64,.17],['red bell pepper','red (?:bell )?peppers?',31,.99,6.03,.30],
+['tomato','(?:roma |grape |cherry )?tomato(?:es)?',18,.88,3.89,.2],
+['onion','(?:red |white |yellow )?onions?',40,1.1,9.34,.1],['green onion','green onions?|scallions?',32,1.83,7.34,.19],
+['radish','radishes|radish',16,.68,3.4,.1],['green cabbage','(?:green )?cabbage',25,1.28,5.8,.1],
+['red cabbage','red cabbage',31,1.43,7.37,.16],['cauliflower','cauliflower',25,1.92,4.97,.28],
+['zucchini','zucchini',17,1.21,3.11,.32],['summer squash','yellow squash',16,1.21,3.35,.18],
+['brussels sprouts','brussels? sprouts',43,3.38,8.95,.3],['mung bean sprouts','bean sprouts',30,3.04,5.94,.18],
+['green beans','green beans|string beans',31,1.83,6.97,.22]
+];
+function rawProduceMatch(food){
+  const n=food.trim().toLowerCase().replace(/^(?:(?:fresh|raw|sliced|diced|whole|cut|chopped|shredded|julienne)\s+)+/,'').replace(/\s+(?:diced|sliced|wedges|chopped)$/,'');
+  return rawProduce.find(x=>new RegExp('^(?:'+x[1]+')$','i').test(n));
+}
+function applyRawProduce(r){
+  const ref=rawProduceMatch(r.food);if(!ref)return null;
+  // Don't assume ambiguous vegetables served hot are raw; require a raw-cut name or salad/deli station for ambiguous entries.
+  const fruit=rawProduce.indexOf(ref)<17;
+  if(!fruit&&!/salad|deli|made to ord|woks|purple zone/i.test(r.station||'')&&!/^(?:raw|sliced|diced|chopped|shredded|julienne)\b|sticks$|wedges$| diced$/i.test(r.food))return null;
+  if(r.ingredients&&/\b(?:oil|butter|shortening|syrup|sugar|salt|vinegar|dressing|sauce|cooked|roasted|steamed|pickled)\b/i.test(r.ingredients))return null;
+  const [name,,cal,p,carb,fat,piece]=ref;
+  // For ambiguous count portions, use a clearly labeled 100 g reference portion rather than invent a piece size.
+  const whole=fruit&&piece&&/^\s*1\s*(?:each|ea|piece)\b/i.test(r.serving)&&/^(?:fresh |whole )?(?:apple|banana|orange|pear|peach|plum|kiwi)$/i.test(r.food);
+  const grams=r.grams||(whole?piece:100);
+  const serving=r.grams?r.serving:whole?'1 medium (estimated)':'100 g reference portion';
+  return {...r,grams,serving,umdServing:r.serving,weightEstimated:!r.grams,cal:cal*grams/100,p:p*grams/100,carb:carb*grams/100,fat:fat*grams/100,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'USDA FoodData Central SR Legacy — '+name+', raw; standard edible portion'+(!r.grams?whole?'; estimated medium piece weight':'; 100 g reference portion, UMD portion weight unknown':''),referenceUrl:'https://fdc.nal.usda.gov/',rawProduceReference:true};
+}
+
 // Oil allowance is a tracking scenario, not a measured recipe correction or upper bound.
 function volumeOilScreen(r) {
   const n=r.food.toLowerCase(), ing=(r.ingredients||'').toLowerCase();
@@ -121,6 +165,7 @@ async function openExplorer(preferences) {
   // Curated USDA SR Legacy reference values per 100 g. Exact names only.
   const references=[{match:/^(?:(?:sliced|pickled|canned) )?jalape[nñ]os?(?: peppers?)?$/i,cal:27,p:0.92,carb:4.74,fat:0.94,source:"USDA FDC 170080 — canned jalapeños, solids and liquids (approximate match)",url:"https://fdc.nal.usda.gov/food-details/170080/nutrients",eligible:r=>r.cal===0||r.ratio>8},{match:/^(fresh )?steamed broccoli$/i,cal:35,p:2.38,carb:7.18,fat:0.41,source:'USDA FDC 169967 — broccoli, boiled, drained, without salt',url:'https://fdc.nal.usda.gov/food-details/169967/nutrients'}];
   function applyReference(r){
+    const raw=applyRawProduce(r);if(raw)return raw;
     const ref=references.find(x=>x.match.test(r.food));
     if([r.cal,r.p,r.carb,r.fat].some(v=>v===null)||!ref || !r.grams || !r.severity || !(ref.eligible ? ref.eligible(r) : r.cal*100/r.grams<15)) return r;
     const original={cal:r.cal,p:r.p,carb:r.carb,fat:r.fat};
@@ -201,7 +246,7 @@ async function openExplorer(preferences) {
       rows.push({hall,food,serving,tags,ingredients,ingredientsChecked,grams,cal,p,carb,fat,recipe_portion:entry.recipe_portion,url:entry.url,ratio:cal>0&&p!==null?100*p/cal:null,...ctx,quality,severity,flags:flags.join('; ')});
   }
   const loaded=[...new Set(rows.map(r=>r.hall))],current=null;
-  const data=[...new Map(rows.map(r=>[JSON.stringify(r),r])).values()].map(r=>r.cal===null?r:applyReference(r));
+  const data=[...new Map(rows.map(r=>[JSON.stringify(r),r])).values()].map(r=>applyReference(r));
   if(!data.length)throw Error('No menu records available.');
   const host=document.createElement('div');host.id='umd-explorer-v6';document.body.append(host);
   const root=host.attachShadow({mode:'open'});
@@ -415,7 +460,8 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   const minProteinDensity=()=>{const v=$('minProteinDensity').valueAsNumber;return Number.isFinite(v)?Math.max(0,Math.min(100,v)):10;};
   function persist(){try{localStorage.setItem('umd-macro-preferences',JSON.stringify({foods:[...excludedFoods],stations:[...excludedStations],stationDefaultsVersion:2,minProteinDensity:minProteinDensity(),hall:$('hall').value,basis:{...basisByMode}}));}catch(e){console.warn(e);}}
   const clamp=x=>Math.max(0,Math.min(1,x));
-  function isFruit(n){return /^(?:(?:fresh|sliced|diced|whole|cut)\s+)*(?:apples?|bananas?|oranges?|pears?|grapes?|pineapple|watermelon|cantaloupe|honeydew|melon|strawberr(?:y|ies)|blueberr(?:y|ies)|raspberr(?:y|ies)|blackberr(?:y|ies)|peaches?|plums?|kiwi|mango|fruit)(?:\b|$)/i.test(n)&&!/juice|smoothie|syrup|cake|sauce|dried|topping|sorbet|cookie|pie|vinaigrette|dressing|vinegar|mustard|peppers?|jam|jelly|preserves|cheesecake/i.test(n);}
+  function isFruit(n){const ref=rawProduceMatch(n);return !!ref&&rawProduce.indexOf(ref)<17;}
+
   function volumeGroup(n){
     if(/\b(?:vinaigrette|dressing|vinegar|mayonnaise|aioli|mustard|syrup)\b/i.test(n))return null;
     if(isFruit(n))return 'fruit';
@@ -516,7 +562,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
       if(r.ingredients)body.append(el('div','','Ingredient checks are screening heuristics, not measured composition.'));
       if(r.reason)body.append(el('div','',r.reason));
       if(r.reference){
-        body.append(el('div','','USDA estimate: '+r.reference+'; published values per original serving: '+fmt(r.umdCal)+' kcal, '+fmt(r.umdP)+'g P, '+fmt(r.umdCarb)+'g C, '+fmt(r.umdFat)+'g F.'));
+        body.append(el('div','','USDA estimate: '+r.reference+'; published values per original serving ('+(r.umdServing||r.serving)+'): '+fmt(r.umdCal)+' kcal, '+fmt(r.umdP)+'g P, '+fmt(r.umdCarb)+'g C, '+fmt(r.umdFat)+'g F.'));
         const a=el('a','','USDA reference');a.href=r.referenceUrl;a.target='_blank';a.rel='noopener noreferrer';body.append(a);
       }
       if(r.url&&r.url.startsWith('https://nutrition.umd.edu/label.aspx?')){const a=el('a','','Official nutrition label');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';body.append(a);}
@@ -545,7 +591,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     $('rankToggle').hidden=mode==='all'||rankedCount<=5; $('restoreRank').hidden=mode==='all'||key===(mode==='volume'?'volumeOrder':mode==='protein'?'ratio':'score');
     $('rankToggle').textContent=showAllRanked?'Show top 5':`Show all ${rankedCount} ranked options`;
     $('minP').disabled=mode==='protein'; $('volumeControl').hidden=mode!=='volume';
-    $('method').textContent=({all:'Browse published and labeled reference values.',protein:'Ranked by protein per 100 kcal. '+(minProteinDensity()>0?'Minimum '+minProteinDensity()+' g protein per 100 g; unknown weights excluded.':'No density minimum; unknown weights included.')+' Adjust the density minimum in Filters. Zero-calorie entries cannot be ranked.',volume:'Cooked vegetables and fruit are ranked together by calories per 100 g (lowest first). Raw vegetables and salad are available separately. Plain fruit remains eligible from Salad Bar even when that station is excluded. Whole fruit without a known weight remains in All foods. Low reported fat with listed cooking oil may receive an explicit +5 g fat/+45 kcal per 100 g tracking allowance. This is a planning assumption, not a verified upper bound. Cooked dishes with unresolved oil information or other questionable values are excluded. Macros use the selected display basis. Known weight required. Fruit without a published weight remains in All foods and may appear in Satiating carbs.',carbs:'Suggested order (not measured satiety): food category 40%, calorie density 30%, protein efficiency 15%, low fat share 15%. Fiber is unavailable. Compare per 100 g by default; switch to per serving for foods without known weights. Use a macro header or the mobile sort menu to change ordering.'})[mode]+(mode==='all'?'':mode==='protein'?' Flagged rows without a suitable reference are excluded from this ranking and remain in All foods.':(mode==='volume'?' Unresolved questionable rows excluded; reference estimates and oil allowances labeled.':' Likely erroneous rows and unmatched questionable rows excluded; reference estimates labeled.'));
+    $('method').textContent=({all:'Browse published and labeled reference values.',protein:'Ranked by protein per 100 kcal. '+(minProteinDensity()>0?'Minimum '+minProteinDensity()+' g protein per 100 g; unknown weights excluded.':'No density minimum; unknown weights included.')+' Adjust the density minimum in Filters. Zero-calorie entries cannot be ranked.',volume:'Cooked vegetables and fruit are ranked together by calories per 100 g (lowest first). Raw vegetables and salad are available separately. Plain fruit remains eligible from Salad Bar even when that station is excluded. Plain produce uses USDA reference nutrition; unknown weights use labeled estimated medium pieces or a 100 g reference portion. Low reported fat with listed cooking oil may receive an explicit +5 g fat/+45 kcal per 100 g tracking allowance. This is a planning assumption, not a verified upper bound. Cooked dishes with unresolved oil information or other questionable values are excluded. Macros use the selected display basis. Known weight required. ',carbs:'Suggested order (not measured satiety): food category 40%, calorie density 30%, protein efficiency 15%, low fat share 15%. Fiber is unavailable. Compare per 100 g by default; switch to per serving for foods without known weights. Use a macro header or the mobile sort menu to change ordering.'})[mode]+(mode==='all'?'':mode==='protein'?' Flagged rows without a suitable reference are excluded from this ranking and remain in All foods.':(mode==='volume'?' Unresolved questionable rows excluded; reference estimates and oil allowances labeled.':' Likely erroneous rows and unmatched questionable rows excluded; reference estimates labeled.'));
     for(const b of root.querySelectorAll('[data-mode]')){b.setAttribute('aria-pressed',String(b.dataset.mode===mode));}
     shown.sort((a,b)=>{if(mode==='volume'&&key==='volumeOrder')return volumeOrder(a,b);const x=a[key],y=b[key];if(x==null)return y==null?0:1;if(y==null)return -1;return (typeof x==='string'?x.localeCompare(y):x-y)*(desc?-1:1);});
     $('count').textContent=`${shown.length}${mode==='all'?'':` of ${rankedCount} ranked options`} grouped food options / ${data.length} distinct menu placements (all meals and halls) • ${shown.filter(r=>r.severity===0).length} plausible / ${shown.filter(r=>r.severity===1).length} questionable / ${shown.filter(r=>r.severity===2).length} likely erroneous`+(basis==='100g'?` • ${excluded} selected rows lack weight and are excluded`:'')+(data.some(r=>r.meal==='Unknown'||r.station==='Unknown')?' • Some meal/station labels could not be determined.':'');
@@ -570,7 +616,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
           const meta=document.createElement('div');meta.className='meta';meta.textContent=basis==='serving'?r.serving+(r.grams?' ('+Math.round(r.grams)+' g)':''):'';td.append(meta);for(const locationText of compactLocations(r.locations)){const line=document.createElement('div');line.className='meta';line.textContent=locationText;td.append(line);}
           if(r.oilScenario){const note=document.createElement('div');note.className='estimate-label';note.textContent='Conservative oil allowance (assumed): +45 kcal and +5 g fat per 100 g. UMD per serving: '+fmt(r.original.cal)+' kcal, '+fmt(r.original.fat)+' g fat.';td.append(note);}
           if(r.severity){const q=document.createElement('div');q.className='quality';q.textContent=r.quality+': '+r.flags;td.append(q);appendQualityGuidance(td,r,basis);}
-          if(r.reference){const badge=document.createElement('div');badge.className='estimate-label';badge.textContent='USDA estimate · displayed macros and ranking use reference values';td.append(badge);const note=document.createElement('div');note.className='quality';note.textContent='Reference estimate used ('+r.reference+'). UMD per serving: '+r.umdCal+' kcal, '+r.umdP+' g P, '+r.umdCarb+' g C, '+r.umdFat+' g F. ';const link=document.createElement('a');link.href=r.referenceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Source';note.append(link);td.append(note);}
+          if(r.reference){const badge=document.createElement('div');badge.className='estimate-label';badge.textContent='USDA estimate · displayed macros and ranking use reference values';td.append(badge);const note=document.createElement('div');note.className='quality';note.textContent='Reference estimate used ('+r.reference+'). UMD per original serving ('+(r.umdServing||r.serving)+'): '+r.umdCal+' kcal, '+r.umdP+' g P, '+r.umdCarb+' g C, '+r.umdFat+' g F. ';const link=document.createElement('a');link.href=r.referenceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Source';note.append(link);td.append(note);}
 
 
           {const d=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Ingredients';d.append(sum,document.createTextNode(r.ingredients|| (r.ingredientsChecked?'Unavailable from UMD.':'Not yet collected.')));td.append(d);}if(r.tags){const tags=document.createElement('div');tags.className='meta';tags.textContent=r.tags;td.append(tags);}if(r.reason){const d=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Why this option';d.append(sum,document.createTextNode(r.reason));td.append(d);}
@@ -589,7 +635,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   $('meal').onchange=()=>{refreshStations();render();};
   for(const id of ['station','search','minP','minProteinDensity','maxC','maxF','quality','volumeCategory'])$(id).oninput=render;
   $('basis').oninput=()=>{basisByMode[mode]=$('basis').value;if(mode==='volume'&&key==='cal'&&$('basis').value==='100g'){key='volumeOrder';desc=false;}render();};
-  $('csv').onclick=()=>{const fields=[...cols.map(c=>c[0]),'recipe_portion','url','tags','ingredients','ingredientsChecked','density','fatDensity','reference','referenceUrl','umdCal','umdP','umdCarb','umdFat'];const quote=v=>'"'+(typeof v==='string'&&/^[=+@\-\t\r]/.test(v)?"'"+v:String(v??'')).replace(/"/g,'""')+'"';const csv=[['basis',...fields].map(quote).join(','),...shown.flatMap(g=>g.locations.map(loc=>({...g,...loc}))).map(r=>[$('basis').value,...fields.map(k=>k==='score'&&mode==='volume'?'':typeof r[k]==='number'?+r[k].toFixed(4):(['umdCal','umdP','umdCarb','umdFat'].includes(k)?(r.published[k]??r.published[{umdCal:'cal',umdP:'p',umdCarb:'carb',umdFat:'fat'}[k]]):r[k]))].map(quote).join(','))].join('\r\n');const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='umd-macros-'+$('basis').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  $('csv').onclick=()=>{const fields=[...cols.map(c=>c[0]),'recipe_portion','url','tags','ingredients','ingredientsChecked','density','fatDensity','reference','referenceUrl','umdServing','weightEstimated','umdCal','umdP','umdCarb','umdFat'];const quote=v=>'"'+(typeof v==='string'&&/^[=+@\-\t\r]/.test(v)?"'"+v:String(v??'')).replace(/"/g,'""')+'"';const csv=[['basis',...fields].map(quote).join(','),...shown.flatMap(g=>g.locations.map(loc=>({...g,...loc}))).map(r=>[$('basis').value,...fields.map(k=>k==='score'&&mode==='volume'?'':typeof r[k]==='number'?+r[k].toFixed(4):(['umdCal','umdP','umdCarb','umdFat'].includes(k)?(r.published[k]??r.published[{umdCal:'cal',umdP:'p',umdCarb:'carb',umdFat:'fat'}[k]]):r[k]))].map(quote).join(','))].join('\r\n');const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='umd-macros-'+$('basis').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   render();
 }
 
