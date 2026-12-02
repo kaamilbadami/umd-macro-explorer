@@ -15,6 +15,8 @@ CACHE = Path("nutrition-cache.json")
 DATA = Path("docs/data.json")
 FUTURE = Path("docs/future.json")
 KEYS = ("calories", "protein_g", "carbs_g", "fat_g")
+# A checked but absent ingredient list is distinct from a legacy record never checked.
+META = ("ingredients", "ingredients_checked_at")
 AGENT = "UMD-Macro-Explorer"
 def complete(row):
     return all(isinstance(row.get(k), (int, float)) and row[k] >= 0 for k in KEYS)
@@ -106,8 +108,8 @@ def main():
         if not entry:
             return True
         age = now-datetime.fromisoformat(entry["checked_at"])
-        return age > timedelta(days=30 if complete(entry) else 3)
-    pending = sorted((k for k in all_recipes if due(k)), key=lambda k:(k not in recipes,k in cache, cache.get(k,{}).get("checked_at","")))
+        return age > timedelta(days=30 if complete(entry) else 3) or (complete(entry) and not entry.get("ingredients_checked_at"))
+    pending = sorted((k for k in all_recipes if due(k)), key=lambda k:(k not in recipes, not (k not in cache or not complete(cache[k])), cache.get(k,{}).get("checked_at","")))
     fetched = 0
     error = future_error
     def save():
@@ -118,10 +120,12 @@ def main():
         ready = sum(complete(cache.get(k,{})) for k in recipes)
         output = dict(date=day.isoformat(), retrieved_at=datetime.now(timezone.utc).isoformat(), unique_recipes=len(recipes),
                       complete_recipes=ready, placements=len(rows), labels=labels,
-                      refresh_error=error, fetched=fetched)
+                      refresh_error=error, fetched=fetched,
+                      ingredient_recipes=sum(bool(cache.get(k,{}).get("ingredients")) for k in recipes),
+                      ingredient_checked_recipes=sum(bool(cache.get(k,{}).get("ingredients_checked_at")) for k in recipes))
         upcoming = {}
         for date, menu in sorted(future.items()):
-            items = [{**{k:v for k,v in row.items() if k not in (*KEYS,"serving","checked_at")}, **cache.get(row["recipe_portion"],{})} for row in menu["labels"]]
+            items = [{**{k:v for k,v in row.items() if k not in (*KEYS,"serving","checked_at",*META)}, **cache.get(row["recipe_portion"],{})} for row in menu["labels"]]
             ids = {row["recipe_portion"] for row in items}
             upcoming[date] = dict(date=date,retrieved_at=menu["retrieved_at"],labels=items,
                                   unique_recipes=len(ids),complete_recipes=sum(complete(cache.get(k,{})) for k in ids),
@@ -140,8 +144,16 @@ def main():
             label = parse_structured_label(get(all_recipes[key]["url"]))
             entry = {k:label.get(k) for k in (*KEYS,"serving")}
             entry["checked_at"] = datetime.now(timezone.utc).isoformat()
+            raw_ingredients = label.get("ingredients")
+            entry["ingredients"] = raw_ingredients.strip() if isinstance(raw_ingredients,str) and raw_ingredients.strip() else None
+            entry["ingredients_checked_at"] = entry["checked_at"]
             if complete(entry) or not complete(cache.get(key,{})):
                 cache[key] = entry
+            else:
+                # A partial label must not erase previously complete nutrition.
+                cache[key]["ingredients_checked_at"] = entry["ingredients_checked_at"]
+                if entry["ingredients"]:
+                    cache[key]["ingredients"] = entry["ingredients"]
             fetched += 1
         except (RuntimeError, requests.RequestException) as exc:
             error = str(exc)
