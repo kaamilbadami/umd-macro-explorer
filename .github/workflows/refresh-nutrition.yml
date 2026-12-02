@@ -52,3 +52,5 @@ jobs:
 # Revalidate future menu dropdown parsing.
 
 # Collect distinct future menus using validated date endpoint.
+
+# Start bounded ingredient metadata backfill.
