@@ -58,6 +58,50 @@ function ingredientWarnings(ingredients, grams, p, carb, fat) {
   return warnings;
 }
 
+// Advice and conditional estimates are separate from UMD values and ranking.
+function qualityAdvice(r) {
+  const f=r.flags||'', advice=[];
+  if(/high protein|protein density|protein efficiency/i.test(f))advice.push('Do not count on the full published protein amount; use a better-supported estimate or another protein source.');
+  if(/low energy|low calories|zero calories|reported fat is under/i.test(f))advice.push('Calories or fat may be understated. Allow for preparation oil and avoid relying on the low value.');
+  if(/serving weight|portion|yield|macros exceed/i.test(f))advice.push('Verify the serving size; weighing your portion alone cannot fix an incorrect recipe yield.');
+  if(/missing or not yet collected/i.test(f))advice.push('Nutrition is incomplete; avoid precise tracking until the label is available.');
+  if(/calorie\/macro discrepancy/i.test(f))advice.push('Check the official label; fiber and rounding may explain small discrepancies, but large differences warrant caution.');
+  return advice.length?advice.join(' '):'Check the official label and treat the published numbers as uncertain.';
+}
+function conditionalMacroRange(r,basis) {
+  if(!r.severity||!r.grams||!r.ingredients)return null;
+  // A narrow pilot: chicken/green-bean stir fry. Explicit scenarios, not a confidence interval.
+  if(!/^(?:string bean chicken|green bean chicken|chicken with (?:string|green) beans)$/i.test(r.food.trim()))return null;
+  const n=r.ingredients.toLowerCase();
+  if(!/\bchicken\b/.test(n)||!/\b(?:string|green)s? beans?\b/.test(n)||/\b(?:protein isolate|protein concentrate|dried chicken|breaded chicken|coconut milk|cream|peanut butter)\b/.test(n))return null;
+  if(!/\b(?:oil|sauce)\b/.test(n))return null;
+  const refs=[{cal:165,p:31.02,c:0,f:3.57},{cal:179,p:24.76,c:0,f:8.2}];
+  const beans={cal:35,p:1.89,c:7.88,f:0.28};
+  const samples=[];
+  // Assumed cooked mass fractions: chicken 50–85%, added oil 0–10%,
+  // added sugar/starch solids 0–5%; remaining mass approximated by cooked beans.
+  for(const chicken of refs)for(const m of [.5,.85])for(const oil of [0,.10])for(const solids of [0,.05]){
+    if(m+oil+solids>1)continue;
+    const veg=1-m-oil-solids;
+    samples.push({cal:m*chicken.cal+veg*beans.cal+900*oil+400*solids,p:m*chicken.p+veg*beans.p,c:veg*beans.c+100*solids,f:m*chicken.f+veg*beans.f+100*oil});
+  }
+  const factor=basis==='100g'?1:r.grams/100;
+  const ranges=Object.fromEntries(['cal','p','c','f'].map(k=>[k,[Math.floor(Math.min(...samples.map(x=>x[k]))*factor),Math.ceil(Math.max(...samples.map(x=>x[k]))*factor)]]));
+  const fmt=k=>ranges[k].join('–');
+  return {summary:fmt('cal')+' kcal · '+fmt('p')+' g protein · '+fmt('c')+' g carbs · '+fmt('f')+' g fat ('+(basis==='100g'?'per 100 g':'per published serving')+')',assumptions:'Illustrative low-confidence scenario, not a verified correction or guaranteed range. Assumes 50–85% cooked chicken breast/thigh, 0–10% added oil, 0–5% sugar/starch solids, remainder approximated by cooked green beans. Actual ingredient proportions, sauce and yield are unknown; values may fall outside this range. Nutrient endpoints need not occur together.',sources:[['USDA roasted chicken breast','https://fdc.nal.usda.gov/food-details/171477/nutrients'],['USDA roasted chicken thigh','https://fdc.nal.usda.gov/food-details/172388/nutrients'],['USDA cooked green beans','https://fdc.nal.usda.gov/food-details/169141/nutrients']]};
+}
+function appendQualityGuidance(parent,r,basis){
+  if(!r.severity)return;
+  const block=document.createElement('div');block.className='quality-guidance';
+  const title=document.createElement('strong');title.textContent='What to do';block.append(title);
+  const advice=document.createElement('p');advice.textContent=qualityAdvice(r);block.append(advice);
+  const estimate=conditionalMacroRange(r,basis);
+  const label=document.createElement('strong');label.textContent=estimate?'Illustrative macro range (low confidence)':'Alternative estimate';block.append(label);
+  const body=document.createElement('p');body.textContent=estimate?estimate.summary:r.reference?'A labeled USDA comparison is available below; it is not a measured recipe range.':!r.ingredients?'Not available: official ingredient list has not been collected or is missing.':'Not available: no sufficiently matched reference model or ingredient quantities.';block.append(body);
+  if(estimate){const note=document.createElement('p');note.textContent=estimate.assumptions;block.append(note);for(const [name,url] of estimate.sources){const a=document.createElement('a');a.textContent=name;a.href=url;a.target='_blank';a.rel='noopener noreferrer';block.append(a,document.createTextNode(' '));}}
+  parent.append(block);
+}
+
 async function openExplorer(preferences) {
   const rows=[];
   // Curated USDA SR Legacy reference values per 100 g. Exact names only.
@@ -290,6 +334,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
 .macro-line .energy{color:#c4d7f7}
 }
 #primaryFilters{grid-template-columns:2fr 1fr 1fr 1fr}@media(max-width:650px){#primaryFilters{grid-template-columns:1fr 1fr 1fr}#primaryFilters label:first-child{grid-column:1/-1}#primaryFilters select{font-size:13px}} 
+.quality-guidance{padding:10px;border-left:2px solid #d6a85a;background:#252329;border-radius:6px;font-size:12px;line-height:1.5;color:#e5d8bb}.quality-guidance p{margin:5px 0 10px}.quality-guidance a{display:inline-block;margin:3px 8px 3px 0}
 </style><main><div class="top"><div><div class="brand-kicker">UMD DINING</div><h2>Macro Explorer</h2></div><button id="openFilters" aria-haspopup="dialog">Filters ☷</button></div><div class="controls" id="primaryFilters"><label>Search<input id="search" placeholder="Food name"></label><label>Menu date<select id="menuDate"></select></label><label>Dining hall<select id="hall"></select></label><label>Meal<select id="meal"></select></label></div><dialog id="filtersDialog" aria-labelledby="filterTitle"><div class="drawer-head"><h3 id="filterTitle">Filters</h3><button id="closeFilters">Done</button></div><div id="advancedFilters"><div class="controls"><label>Station<select id="station"></select></label><label>Display basis<select id="basis"><option value="serving">Per serving</option><option value="100g">Per 100 g</option></select></label><label>Min protein (g)<input id="minP" type="number" min="0" value="0"></label><label>Lean protein: minimum g/100 g<input id="minProteinDensity" type="number" min="0" max="100" step="0.5" value="10"><small>Set to 0 for unrestricted efficiency ranking, including unknown weights.</small></label><label>Max calories<input id="maxC" type="number" min="0" placeholder="Any"></label><label>Max fat (g)<input id="maxF" type="number" min="0" placeholder="Any"></label><label>Data quality<select id="quality"><option value="all">All rows</option><option value="clean">Plausible only</option><option value="questionable">Questionable only</option><option value="error">Likely erroneous only</option><option value="noerror">Hide likely erroneous</option><option value="flag">All flagged</option></select></label><button id="csv">Export CSV</button></div></div><details id="exclusions"><summary id="excludeSummary">Exclude stations or foods</summary><p class="muted">Deli, Salad Bar and made-to-order Mongolian Grill are initially hidden. Recheck them here to restore them. Uncheck stations to hide them across all dining halls (same station name). Use × Exclude food in any row to hide that food from all meals and stations. Exclusions are saved locally until you restore them or reset.</p><div class="exclusion-list" id="stationChecks"></div><button id="resetExclusions">Reset all exclusions</button><div class="exclusion-list" id="foodChips"></div></details></dialog><div class="controls" id="tabs"><button data-mode="all"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>All foods</span></button><button data-mode="protein"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 13h7l-1 9 8-11h-7z"/></svg><span>Lean protein</span></button><button data-mode="volume"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16c0 6-3.6 9-8 9s-8-3-8-9Z"/><path d="M8 8c-1-2 1-3 1-5M12 8c-1-2 1-3 1-5M16 8c-1-2 1-3 1-5"/></svg><span>High volume</span></button><button data-mode="carbs"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22V3M12 8C7 8 5 5 5 3c5 0 7 3 7 5ZM12 13c5 0 7-3 7-5-5 0-7 3-7 5ZM12 18c-5 0-7-3-7-5 5 0 7 3 7 5Z"/></svg><span>Satiating carbs</span></button></div><label id="volumeControl" hidden>Volume category<select id="volumeCategory"><option value="cooked">Cooked vegetable sides</option><option value="raw">Raw vegetables and salad</option><option value="fruit">Fruit</option></select></label><p id="loadStatus" class="muted"></p><h3 id="sectionTitle">All foods</h3><details id="sourceInfo"><summary>Ranking method &amp; data notes</summary><p id="method" class="muted"></p><p>UMD published values unless labeled USDA reference estimate. Quality checks are heuristics. Do not rely on this site for allergen safety. <a href="https://nutrition.umd.edu/">Official UMD nutrition</a>.</p></details><p id="count"></p><button id="restoreRank" hidden>Restore suggested order</button><button id="rankToggle" hidden>Show all ranked options</button><div id="mobileSort"><label>Sort by<select id="mobileSortKey"></select></label><button id="mobileDirection" aria-label="Change sort direction">↓</button></div><section id="mobileList" class="food-list"></section><div class="table-wrap"><table id="table"></table></div></main>`;
   const $=id=>root.getElementById(id);
   for(const date of [...dates.keys()].sort()){
@@ -437,6 +482,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
       const details=el('details',''),summary=el('summary','','Serving & details'),body=el('div','detail-content');
       body.append(el('div','','Serving: '+r.serving+(r.grams?' ('+Math.round(r.grams)+' g)':'')));
       if(r.flags)body.append(el('div','warning',r.flags));
+      appendQualityGuidance(body,r,$('basis').value);
       if(r.tags)body.append(el('div','',r.tags));
       body.append(el('div','',r.ingredients?'Ingredients (UMD): '+r.ingredients:r.ingredientsChecked?'Ingredient list unavailable from UMD.':'Ingredient list not yet collected.'));
       if(r.ingredients)body.append(el('div','','Ingredient checks are screening heuristics, not measured composition.'));
@@ -494,7 +540,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
         if(k==='food'){
           const name=document.createElement('div');name.className='foodname';name.textContent=r.food;td.append(name);if(r.url&&r.url.startsWith('https://nutrition.umd.edu/label.aspx?')){const official=document.createElement('a');official.href=r.url;official.textContent='Official label';official.target='_blank';official.rel='noopener noreferrer';td.append(official);}
           const meta=document.createElement('div');meta.className='meta';meta.textContent=basis==='serving'?r.serving+(r.grams?' ('+Math.round(r.grams)+' g)':''):'';td.append(meta);for(const locationText of compactLocations(r.locations)){const line=document.createElement('div');line.className='meta';line.textContent=locationText;td.append(line);}
-          if(r.severity){const q=document.createElement('div');q.className='quality';q.textContent=r.quality+': '+r.flags;td.append(q);}
+          if(r.severity){const q=document.createElement('div');q.className='quality';q.textContent=r.quality+': '+r.flags;td.append(q);appendQualityGuidance(td,r,basis);}
           if(r.reference){const note=document.createElement('div');note.className='quality';note.textContent='Reference estimate used ('+r.reference+'). UMD per serving: '+r.umdCal+' kcal, '+r.umdP+' g P, '+r.umdCarb+' g C, '+r.umdFat+' g F. ';const link=document.createElement('a');link.href=r.referenceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Source';note.append(link);td.append(note);}
 
 
