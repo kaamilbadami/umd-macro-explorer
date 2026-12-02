@@ -3,7 +3,7 @@ function groupFoods(rows) {
   const groups = new Map();
   for (const r of rows) {
     const o = r.original || r;
-    const key = JSON.stringify([r.recipe_portion,r.food.trim().toLowerCase(),r.serving.toLowerCase(),r.grams,o.cal,o.p,o.carb,o.fat,o.umdCal,o.umdP,o.umdCarb,o.umdFat,r.reference,r.severity,r.flags,r.tags]);
+    const key = JSON.stringify([r.recipe_portion,r.food.trim().toLowerCase(),r.serving.toLowerCase(),r.grams,o.cal,o.p,o.carb,o.fat,o.umdCal,o.umdP,o.umdCarb,o.umdFat,r.reference,r.severity,r.flags,r.tags,r.ingredients,r.ingredientsChecked]);
     const loc = {hall:r.hall,meal:r.meal,station:r.station};
     if (!groups.has(key)) groups.set(key,{...r,locations:[]});
     const g=groups.get(key);
@@ -37,6 +37,25 @@ function proteinDensityWarning(food, grams, protein) {
   const threshold=mixed?32:36;
   if(density>threshold) return {level:1,message:'Unusually high protein density for '+(mixed?'a mixed meat/vegetable dish':'a cooked meat or seafood dish')+': '+density.toFixed(1)+' g/100 g (screening threshold '+threshold+' g/100 g); verify serving weight and recipe yield. Published values retained.'};
   return null;
+}
+
+// Ingredient presence is evidence, not a recipe percentage or measured yield.
+function ingredientWarnings(ingredients, grams, p, carb, fat) {
+  if(typeof ingredients!=='string'||!ingredients.trim()||!Number.isFinite(grams)||grams<=0)return [];
+  const n=ingredients.toLowerCase();
+  const density=v=>Number.isFinite(v)?100*v/grams:null;
+  const warnings=[];
+  const concentrated=/\b(?:jerky|dried|dehydrated|powder|protein isolate|protein concentrate|protein blend|wheat gluten|seitan|textured vegetable protein|textured soy|vital wheat gluten)\b/.test(n);
+  const meat=/\b(?:chicken|turkey|beef|pork|lamb|tilapia|salmon|cod|shrimp|fish|tuna)\b/.test(n.replace(/\b(?:chicken|beef|fish|turkey)\s+(?:stock|broth|flavor(?:ing)?|extract|bouillon|sauce)\b/g,''));
+  const produce=/\b(?:green beans?|string beans?|broccoli|carrots?|onions?|bell peppers?|zucchini|cabbage|cauliflower|spinach|tomatoes?|potatoes?|rice|noodles?|pasta)\b/.test(n);
+  if(meat&&produce&&!concentrated&&density(p)!==null&&density(p)>32)
+    warnings.push('Ingredient-based screen: meat plus vegetables or starch with '+density(p).toFixed(1)+' g protein/100 g; unusually high for a mixed dish. Verify yield and serving weight.');
+  // Oil is not proof of a large fat quantity. Only screen near-zero fat when oil is a leading ingredient.
+  const leading=n.replace(/^\s*ingredients\s*:\s*/,'').split(/[,;]/).slice(0,3);
+  const leadingOil=leading.some(x=>/^\s*(?:(?:canola|olive|soybean|vegetable|sunflower|sesame|corn|avocado|peanut|coconut|palm)\s+oil|butter|ghee|shortening)\b/.test(x));
+  if(leadingOil&&density(fat)!==null&&density(fat)<0.5)
+    warnings.push('Ingredient-based screen: oil or added fat appears early in the ingredient list, but reported fat is under 0.5 g/100 g. Check the label; ingredient quantities are unknown.');
+  return warnings;
 }
 
 async function openExplorer(preferences) {
@@ -89,6 +108,8 @@ async function openExplorer(preferences) {
       const m=serving.match(servingRe);
       let grams=null;
       if(m){const n=m[1].split(' ').reduce((a,b)=>{const [x,y]=b.split('/').map(Number);return a+(y?x/y:x);},0);grams=m[2].toLowerCase()==='oz'?n*28.349523125:n;if(!(grams>0))grams=null;}
+      const ingredients=typeof entry.ingredients==='string'&&entry.ingredients.trim()?entry.ingredients.trim():null;
+      const ingredientsChecked=Boolean(entry.ingredients_checked_at);
       const flags=[]; let severity=0;
       const flag=(level,message)=>{severity=Math.max(severity,level);flags.push(message);};
       if([cal,p,carb,fat].some(v=>v===null))flag(1,'Missing or not yet collected nutrition');
@@ -115,8 +136,9 @@ async function openExplorer(preferences) {
       }
       if(cal!==null&&/cheesecake/i.test(food)&&/each|ea\b|slice/i.test(serving)&&cal<80)flag(1,'Low calories for a cheesecake portion; size may vary');
       const portionIssue=cal===null?'':portionWarning(food,serving,cal);if(portionIssue)flag(cal>1500?2:1,portionIssue);
+      for(const message of ingredientWarnings(ingredients,grams,p,carb,fat))flag(1,message);
       const quality=['Plausible','Questionable','Likely erroneous'][severity];
-      rows.push({hall,food,serving,tags,grams,cal,p,carb,fat,recipe_portion:entry.recipe_portion,url:entry.url,ratio:cal>0&&p!==null?100*p/cal:null,...ctx,quality,severity,flags:flags.join('; ')});
+      rows.push({hall,food,serving,tags,ingredients,ingredientsChecked,grams,cal,p,carb,fat,recipe_portion:entry.recipe_portion,url:entry.url,ratio:cal>0&&p!==null?100*p/cal:null,...ctx,quality,severity,flags:flags.join('; ')});
   }
   const loaded=[...new Set(rows.map(r=>r.hall))],current=null;
   const data=[...new Map(rows.map(r=>[JSON.stringify(r),r])).values()].map(r=>r.cal===null?r:applyReference(r));
@@ -308,7 +330,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   function refreshStations(){options($('station'),hallRows().filter(mealMatches).map(r=>r.station),$('station').value);}
   refreshMeals();
   const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));const today=parts.year+'-'+parts.month+'-'+parts.day;
-  $('loadStatus').textContent='Menu date: '+(snapshot.date||snapshot.retrieved_at?.slice(0,10)||'Unknown')+' • '+(snapshot.complete_recipes===undefined?'Pilot samples only':snapshot.complete_recipes+' of '+snapshot.unique_recipes+' recipes have complete macros')+' • '+loaded.join(', ')+(snapshot.date&&snapshot.date>today?' • Upcoming menu; subject to change.':snapshot.date&&snapshot.date<today?' • Older snapshot; check official source.':'')+(snapshot.refresh_error?' • Refresh stopped early.':'')+' • Missing nutrition shown as —.';
+  $('loadStatus').textContent='Menu date: '+(snapshot.date||snapshot.retrieved_at?.slice(0,10)||'Unknown')+' • '+(snapshot.complete_recipes===undefined?'Pilot samples only':snapshot.complete_recipes+' of '+snapshot.unique_recipes+' recipes have complete macros')+' • '+loaded.join(', ')+(snapshot.date&&snapshot.date>today?' • Upcoming menu; subject to change.':snapshot.date&&snapshot.date<today?' • Older snapshot; check official source.':'')+(snapshot.refresh_error?' • Refresh stopped early.':'')+' • Missing nutrition shown as —. Ingredient lists: '+new Set(data.filter(r=>r.ingredients).map(r=>r.recipe_portion)).size+' recipes.';
   const diagnosticDetails=document.createElement('details'),diagnosticTitle=document.createElement('summary');diagnosticTitle.textContent='Menu coverage diagnostics';diagnosticDetails.append(diagnosticTitle);
   for(const hall of loaded){const items=data.filter(r=>r.hall===hall);const line=document.createElement('div');line.className='muted';line.textContent=hall+': '+items.length+' distinct placements; '+items.filter(r=>[r.cal,r.p,r.carb,r.fat].every(v=>v!==null)).length+' with complete nutrition';diagnosticDetails.append(line);}
   $('loadStatus').after(diagnosticDetails);
@@ -420,6 +442,8 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
       body.append(el('div','','Serving: '+r.serving+(r.grams?' ('+Math.round(r.grams)+' g)':'')));
       if(r.flags)body.append(el('div','warning',r.flags));
       if(r.tags)body.append(el('div','',r.tags));
+      body.append(el('div','',r.ingredients?'Ingredients (UMD): '+r.ingredients:r.ingredientsChecked?'Ingredient list unavailable from UMD.':'Ingredient list not yet collected.'));
+      if(r.ingredients)body.append(el('div','','Ingredient checks are screening heuristics, not measured composition.'));
       if(r.reason)body.append(el('div','',r.reason));
       if(r.reference){
         body.append(el('div','','USDA estimate: '+r.reference+'; published values: '+fmt(r.umdCal)+' kcal, '+fmt(r.umdP)+'g P, '+fmt(r.umdCarb)+'g C, '+fmt(r.umdFat)+'g F.'));
@@ -478,7 +502,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
           if(r.reference){const note=document.createElement('div');note.className='quality';note.textContent='Reference estimate used ('+r.reference+'). UMD per serving: '+r.umdCal+' kcal, '+r.umdP+' g P, '+r.umdCarb+' g C, '+r.umdFat+' g F. ';const link=document.createElement('a');link.href=r.referenceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Source';note.append(link);td.append(note);}
 
 
-          if(r.tags){const tags=document.createElement('div');tags.className='meta';tags.textContent=r.tags;td.append(tags);}if(r.reason){const d=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Why this option';d.append(sum,document.createTextNode(r.reason));td.append(d);}
+          {const d=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Ingredients';d.append(sum,document.createTextNode(r.ingredients|| (r.ingredientsChecked?'Unavailable from UMD.':'Not yet collected.')));td.append(d);}if(r.tags){const tags=document.createElement('div');tags.className='meta';tags.textContent=r.tags;td.append(tags);}if(r.reason){const d=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Why this option';d.append(sum,document.createTextNode(r.reason));td.append(d);}
         }else{td.textContent=v==null?'—':typeof v==='number'?String(+v.toFixed(1)):v||'—';td.className='n metric-'+k;td.title=typeof v==='number'?String(v):'';}
       }
       const actions=tr.insertCell();const exclude=document.createElement('button');exclude.className='remove';exclude.textContent='× Food';exclude.title='Exclude this food from all stations and meals';exclude.onclick=()=>{excludedFoods.add(foodKey(r));render();};actions.append(exclude);
@@ -494,7 +518,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   $('meal').onchange=()=>{refreshStations();render();};
   for(const id of ['station','search','minP','maxC','maxF','quality','volumeCategory'])$(id).oninput=render;
   $('basis').oninput=()=>{basisByMode[mode]=$('basis').value;if(mode==='volume'&&key==='cal'&&$('basis').value==='100g'){key='volumeOrder';desc=false;}render();};
-  $('csv').onclick=()=>{const fields=[...cols.map(c=>c[0]),'recipe_portion','url','tags','density','fatDensity','reference','referenceUrl','umdCal','umdP','umdCarb','umdFat'];const quote=v=>'"'+(typeof v==='string'&&/^[=+@\-\t\r]/.test(v)?"'"+v:String(v??'')).replace(/"/g,'""')+'"';const csv=[['basis',...fields].map(quote).join(','),...shown.flatMap(g=>g.locations.map(loc=>({...g,...loc}))).map(r=>[$('basis').value,...fields.map(k=>k==='score'&&mode==='volume'?'':typeof r[k]==='number'?+r[k].toFixed(4):(['umdCal','umdP','umdCarb','umdFat'].includes(k)?(r.published[k]??r.published[{umdCal:'cal',umdP:'p',umdCarb:'carb',umdFat:'fat'}[k]]):r[k]))].map(quote).join(','))].join('\r\n');const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='umd-macros-'+$('basis').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  $('csv').onclick=()=>{const fields=[...cols.map(c=>c[0]),'recipe_portion','url','tags','ingredients','ingredientsChecked','density','fatDensity','reference','referenceUrl','umdCal','umdP','umdCarb','umdFat'];const quote=v=>'"'+(typeof v==='string'&&/^[=+@\-\t\r]/.test(v)?"'"+v:String(v??'')).replace(/"/g,'""')+'"';const csv=[['basis',...fields].map(quote).join(','),...shown.flatMap(g=>g.locations.map(loc=>({...g,...loc}))).map(r=>[$('basis').value,...fields.map(k=>k==='score'&&mode==='volume'?'':typeof r[k]==='number'?+r[k].toFixed(4):(['umdCal','umdP','umdCarb','umdFat'].includes(k)?(r.published[k]??r.published[{umdCal:'cal',umdP:'p',umdCarb:'carb',umdFat:'fat'}[k]]):r[k]))].map(quote).join(','))].join('\r\n');const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='umd-macros-'+$('basis').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   render();
 }
 
