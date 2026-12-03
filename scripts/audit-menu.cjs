@@ -16,7 +16,8 @@ const evaluate = new Function('snapshot',
   section('  const finite=','  const host=')+
   "let mode='protein',category='cookedFruit',plan='conservative';const minProteinDensity=()=>0;const $=id=>({value:id==='proteinPlan'?plan:category});\n"+
   section('  const clamp=','  const cols=')+
-  `const fixtures=[
+  `const saladFixtures=[['American Grilled Cheese Sandwich',false],['Black Beans',false],['Chicken Strips',false],['Eggs',false],['Plain Tuna',false],['Fried Tofu',false],['Cantaloupe',false],['Chopped Lettuce',true],['Ranch Dressing',true],['Shredded Cheddar Cheese',true],['Crouton',true]];
+  const fixtures=[
     ['Pollo Asado',true],['Pollo Saltado',true],['Cottage Cheese',true],
     ['Vanilla Greek Yogurt',true],['French Dip',true],['Cuban Sandwich',true],
     ['Southwest Veggie Frittata',true],['Millet & Chia Burger Buns',false],
@@ -26,7 +27,7 @@ const evaluate = new Function('snapshot',
     ['Paneer Tikka',true],['Pork Al Pastor',true],['Dal Makhani',true],
     ['Burger Bun',false],['Plain Tofu',true]
   ];
-  return {fixtures:fixtures.map(([food,expected])=>({food,expected,actual:isProteinDish(food)})),
+  return {saladFixtures:saladFixtures.map(([food,expected])=>({food,expected,actual:saladComponent({food,station:'Salad Bar'})})),fixtures:fixtures.map(([food,expected])=>({food,expected,actual:isProteinDish(food)})),
     rows:data.map(r=>{
       mode='protein';plan='conservative';const rec=recommendation(r),protein=!!rec;plan='estimate';const estimateRec=recommendation(r);plan='published';const publishedRec=recommendation(r);
       mode='volume';category='cookedFruit';const cookedFruit=!!recommendation(r);
@@ -43,7 +44,8 @@ const evaluate = new Function('snapshot',
           carbs:'umdCarb' in r?r.umdCarb:r.carb,fat:'umdFat' in r?r.umdFat:r.fat},
         effective:{cal:r.cal,protein:r.p,carbs:r.carb,fat:r.fat}};
     })};`);
-const {fixtures,rows}=evaluate(snapshot);
+const {fixtures,rows,saladFixtures}=evaluate(snapshot);
+assert(saladFixtures.every(x=>x.actual===x.expected),'Salad filter regression: '+JSON.stringify(saladFixtures));
 assert(fixtures.every(x=>x.actual===x.expected),'Protein classifier regression: '+JSON.stringify(fixtures.filter(x=>x.actual!==x.expected)));
 assert(rows.length>0,'No rows evaluated');
 const sourceIds=new Set(snapshot.labels.map(x=>x.recipe_portion));
@@ -65,7 +67,7 @@ function counts(items){return {total:items.length,protein:items.filter(r=>r.prot
   ingredientsAvailable:items.filter(r=>r.ingredientsAvailable).length,
   knownEffectiveWeight:items.filter(r=>r.grams>0).length};}
 const summary={snapshotDate:snapshot.date,retrievedAt:snapshot.retrieved_at,sourcePlacements:snapshot.labels.length,
-  recipeCounts:counts(recipes),placementCounts:counts(rows),classifierTests:fixtures.length,
+  recipeCounts:counts(recipes),placementCounts:counts(rows),classifierTests:fixtures.length,saladFilterTests:saladFixtures.length,
   note:'Recipe counts use one representative placement per recipe ID. Eligibility is before user filters. Heuristics do not establish recipe accuracy.'};
 fs.writeFileSync(process.argv[2]||'nutrition-audit.json',JSON.stringify({summary,fixtures,rows},null,2)+'\n');
 console.log(JSON.stringify(summary,null,2));
