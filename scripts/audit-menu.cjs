@@ -14,7 +14,7 @@ const evaluate = new Function('snapshot',
   source.slice(0,source.indexOf('async function openExplorer'))+
   section('  const rows=[];','  // Read the current public snapshot')+
   section('  const finite=','  const host=')+
-  "let mode='protein',category='cookedFruit';const minProteinDensity=()=>0;const $=()=>({value:category});\n"+
+  "let mode='protein',category='cookedFruit',plan='conservative';const minProteinDensity=()=>0;const $=id=>({value:id==='proteinPlan'?plan:category});\n"+
   section('  const clamp=','  const cols=')+
   `const fixtures=[
     ['Pollo Asado',true],['Pollo Saltado',true],['Cottage Cheese',true],
@@ -28,12 +28,13 @@ const evaluate = new Function('snapshot',
   ];
   return {fixtures:fixtures.map(([food,expected])=>({food,expected,actual:isProteinDish(food)})),
     rows:data.map(r=>{
-      mode='protein';const protein=!!recommendation(r);
+      mode='protein';plan='conservative';const rec=recommendation(r),protein=!!rec;plan='published';const publishedRec=recommendation(r);
       mode='volume';category='cookedFruit';const cookedFruit=!!recommendation(r);
       category='raw';const raw=!!recommendation(r);
       mode='carbs';const carbs=!!recommendation(r);
       return {recipe:r.recipe_portion,food:r.food,hall:r.hall,meal:r.meal,station:r.station,
         serving:r.serving,grams:r.grams,protein,cookedFruit,raw,carbs,
+        planning:rec?{ratio:rec.ratio,publishedRatio:publishedRec?.ratio,extraCal:rec.proteinScenario?.extraCal||0,extraFat:rec.proteinScenario?.extraFat||0,assumption:rec.proteinScenario?.reason||null}:null,
         quality:r.quality,flags:r.flags,proteinBlock:proteinRankBlock(r,0,'serving'),
         ingredientsAvailable:!!r.ingredients,reference:r.reference||null,
         published:{cal:'umdCal' in r?r.umdCal:r.cal,protein:'umdP' in r?r.umdP:r.p,
@@ -48,10 +49,12 @@ assert(rows.length<=snapshot.labels.length,'Unexpected increase in parsed placem
 assert(new Set(rows.map(r=>r.recipe)).size===sourceIds.size,'Recipe coverage mismatch');
 assert(rows.every(r=>!r.protein||Number.isFinite(r.effective.cal)&&r.effective.cal>0&&Number.isFinite(r.effective.protein)&&r.effective.protein>0),'Invalid protein recommendation');
 assert(rows.every(r=>!(r.cookedFruit||r.raw)||Number.isFinite(r.grams)&&r.grams>0),'Volume recommendation without weight');
+assert(rows.every(r=>!r.planning||r.planning.ratio<=r.planning.publishedRatio+1e-9),'Planning efficiency exceeds published efficiency');
 const recipes=[...new Map(rows.map(r=>[r.recipe,r])).values()];
 function counts(items){return {total:items.length,protein:items.filter(r=>r.protein).length,
   cookedFruit:items.filter(r=>r.cookedFruit).length,raw:items.filter(r=>r.raw).length,
   carbs:items.filter(r=>r.carbs).length,quality:Object.fromEntries(['Plausible','Questionable','Likely erroneous'].map(q=>[q,items.filter(r=>r.quality===q).length])),
+  planningScenarios:items.filter(r=>r.planning?.extraFat>0).length,
   ingredientsAvailable:items.filter(r=>r.ingredientsAvailable).length,
   knownEffectiveWeight:items.filter(r=>r.grams>0).length};}
 const summary={snapshotDate:snapshot.date,retrievedAt:snapshot.retrieved_at,sourcePlacements:snapshot.labels.length,
