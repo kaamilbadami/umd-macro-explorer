@@ -683,7 +683,9 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   function render(){const basis=$('basis').value;const min=Number($('minP').value||0),maxC=$('maxC').value===''?Infinity:Number($('maxC').value),maxF=$('maxF').value===''?Infinity:Number($('maxF').value);const q=$('quality').value;
     persist();
     exclusionUI();
-    const selected=hallRows().filter(r=>!excludedFoods.has(foodKey(r))&&!excludedStations.has(r.station)&&(!hideSaladComponents||!saladComponent(r)||mode==='volume'&&$('volumeCategory').value==='raw')&&mealMatches(r)&&(!$('station').value||r.station===$('station').value));
+    const scoped=hallRows().filter(r=>mealMatches(r)&&(!$('station').value||r.station===$('station').value));
+    const hiddenReason=r=>excludedFoods.has(foodKey(r))?'Food excluded in preferences':excludedStations.has(r.station)?'Station excluded in preferences: '+r.station:hideSaladComponents&&saladComponent(r)&&!(mode==='volume'&&$('volumeCategory').value==='raw')?'Raw salad component or topping': '';
+    const selected=scoped.filter(r=>!hiddenReason(r));
     const notice=$('incompleteProtein');
     notice.replaceChildren();
     const unranked=new Map();
@@ -692,11 +694,24 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
       const reason=proteinRankBlock(r,minProteinDensity(),basis);
       if(reason)unranked.set(r.food+' — '+reason,{food:r.food,reason,row:r});
     }
-    notice.hidden=mode!=='protein'||!unranked.size;
-    if(!notice.hidden){
+    const hidden=new Map();
+    for(const r of scoped){const reason=hiddenReason(r);if(reason&&r.food.toLowerCase().includes($('search').value.toLowerCase()))hidden.set(JSON.stringify([r.food,r.station,reason]),{food:r.food,station:r.station,reason});}
+    notice.hidden=!(mode==='protein'&&unranked.size)&&!hidden.size;
+    if(mode==='protein'&&unranked.size){
       const title=document.createElement('strong');title.textContent=unranked.size+' additional protein options (unranked)';notice.append(title);
       const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Show available dishes and why not scored';details.open=true;details.append(summary);
       for(const {food,reason,row} of [...unranked.values()].sort((a,b)=>a.food.localeCompare(b.food))){const line=document.createElement('div');line.textContent=food+' — '+reason+' · '+row.serving; if(row.url&&row.url.startsWith('https://nutrition.umd.edu/label.aspx?')){const link=document.createElement('a');link.href=row.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=' Official label';line.append(link);}details.append(line);}
+      notice.append(details);
+    }
+    if(hidden.size){
+      const details=document.createElement('details'),summary=document.createElement('summary');
+      summary.textContent=hidden.size+' hidden food/station entries — review exclusions';
+      details.open=true;details.append(summary);
+      const note=document.createElement('div');note.textContent='Preference exclusions, not nutrition errors. Includes every hidden food in the selected hall, meal, station and search.';
+      details.append(note);
+      for(const {food,station,reason} of [...hidden.values()].sort((a,b)=>a.food.localeCompare(b.food)||a.station.localeCompare(b.station))){
+        const line=document.createElement('div');line.textContent=food+' · '+station+' — '+reason;details.append(line);
+      }
       notice.append(details);
     }
     const excluded=selected.filter(r=>!r.grams).length;
