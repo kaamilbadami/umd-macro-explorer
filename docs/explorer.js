@@ -116,11 +116,28 @@ function ingredientWarnings(ingredients, grams, p, carb, fat) {
   return warnings;
 }
 
+// Conservative food-density screens. A flag is not a measured recipe correction.
+function foodDensityWarnings(food, ingredients, grams, cal, fat) {
+  if(!Number.isFinite(grams)||grams<=0||!Number.isFinite(cal))return [];
+  const n=food.trim().toLowerCase(), ing=ingredients||'', density=100*cal/grams, f=Number.isFinite(fat)?100*fat/grams:null, warnings=[];
+  const produce=rawProduceMatch(food);
+  if(produce&&rawProduce.indexOf(produce)<17&&!/\b(?:oil|butter|syrup|sugar|dressing|sauce|dried|cooked)\b/i.test(ing)){
+    const ref=produce[2], ratio=density/ref;
+    if(ratio>1.8||ratio<0.45)warnings.push({level:2,message:'Published fresh fruit energy density differs substantially from USDA raw reference ('+density.toFixed(0)+' vs '+ref+' kcal/100 g); possible serving-weight mismatch.'});
+    else if(ratio>1.4||ratio<0.65)warnings.push({level:1,message:'Published fresh fruit energy density differs from USDA raw reference; verify serving weight.'});
+  }
+  if(/^(?:(?:spicy|seasoned|cooked|steamed|boiled|braised|plain|cuban|mexican|garlic)\s+)*black beans?$/.test(n)&&density<75)
+    warnings.push({level:1,message:'Low energy density for cooked black beans ('+density.toFixed(0)+' kcal/100 g; plain boiled beans about 132). Liquid and vegetables may dilute the dish; verify serving weight and recipe yield.'});
+  if(/\bsalmon\b/.test(n)&&/\b(?:grilled|roasted|baked|seared|broiled)\b/.test(n)&&!/\b(?:salad|soup|wrap|sandwich|burger|bowl|pasta|vegan|imitation|plant[- ]based)\b/.test(n)&&f!==null&&f<7&&/\b(?:oil|vinaigrette|butter)\b/i.test(ing))
+    warnings.push({level:1,message:'Low fat density for cooked salmon with an oil-containing preparation ('+f.toFixed(1)+' g/100 g). Lean salmon species and small dressing amounts may explain this; verify recipe and preparation.'});
+  return warnings;
+}
+
 // Advice and conditional estimates are separate from UMD values and ranking.
 function qualityAdvice(r) {
   const f=r.flags||'', advice=[];
   if(/high protein|protein density|protein efficiency/i.test(f))advice.push('Do not count on the full published protein amount; use a better-supported estimate or another protein source.');
-  if(/low energy|low calories|zero calories|reported fat is under/i.test(f))advice.push('Calories or fat may be understated. Allow for preparation oil and avoid relying on the low value.');
+  if(/low energy|low calories|zero calories|reported fat is under|low fat density/i.test(f))advice.push('Calories or fat may be understated. Allow for preparation oil and avoid relying on the low value.');
   if(/serving weight|portion|yield|macros exceed/i.test(f))advice.push('Verify the serving size; weighing your portion alone cannot fix an incorrect recipe yield.');
   if(/missing or not yet collected/i.test(f))advice.push('Nutrition is incomplete; avoid precise tracking until the label is available.');
   if(/calorie\/macro discrepancy/i.test(f))advice.push('Check the official label; fiber and rounding may explain small discrepancies, but large differences warrant caution.');
@@ -240,6 +257,7 @@ async function openExplorer(preferences) {
       if(cal!==null&&/cheesecake/i.test(food)&&/each|ea\b|slice/i.test(serving)&&cal<80)flag(1,'Low calories for a cheesecake portion; size may vary');
       const portionIssue=cal===null?'':portionWarning(food,serving,cal);if(portionIssue)flag(cal>1500?2:1,portionIssue);
       for(const message of ingredientWarnings(ingredients,grams,p,carb,fat))flag(1,message);
+      for(const warning of foodDensityWarnings(food,ingredients,grams,cal,fat))flag(warning.level,warning.message);
       const oil=volumeOilScreen({food,ingredients,grams,fat,cal});
       if(oil&&/roast|grill|saut[eé]|stir[- ]?fry|blister|brais|bak[e]|wilt|brown butter|steam/i.test(food)&&!/chicken|beef|turkey|pork|fish|shrimp|salmon|tofu|bread|cake|rice|pasta/i.test(food))flag(1,oil.reason);
       const quality=['Plausible','Questionable','Likely erroneous'][severity];
