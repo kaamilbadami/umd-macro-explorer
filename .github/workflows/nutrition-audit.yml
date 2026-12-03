@@ -1,0 +1,33 @@
+name: Nutrition and recommendation audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/explorer.js'
+      - 'docs/data.json'
+      - 'scripts/audit-menu.cjs'
+      - '.github/workflows/nutrition-audit.yml'
+  schedule:
+    - cron: '19 */6 * * *'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        run: node --check docs/explorer.js
+      - name: Evaluate every recipe and placement
+        run: node scripts/audit-menu.cjs nutrition-audit.json
+      - name: Upload complete audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: nutrition-audit
+          path: nutrition-audit.json
+          retention-days: 14
