@@ -706,7 +706,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     if(hidden.size){
       const details=document.createElement('details'),summary=document.createElement('summary');
       summary.textContent=hidden.size+' hidden food/station entries — review exclusions';
-      details.open=true;details.append(summary);
+      details.open=false;details.append(summary);
       const note=document.createElement('div');note.textContent='Preference exclusions, not nutrition errors. Includes every hidden food in the selected hall, meal, station and search.';
       details.append(note);
       for(const {food,station,reason} of [...hidden.values()].sort((a,b)=>a.food.localeCompare(b.food)||a.station.localeCompare(b.station))){
