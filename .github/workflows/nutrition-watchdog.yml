@@ -1,0 +1,43 @@
+name: Nutrition freshness watchdog
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '11 * * * *'
+permissions:
+  contents: read
+  actions: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Check freshness and request recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json, subprocess, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          now = datetime.now(timezone.utc)
+          try:
+              d = json.loads(Path("docs/data.json").read_text())
+              age = (now - datetime.fromisoformat(d["retrieved_at"])).total_seconds()/60
+              stale = age > 90 or bool(d.get("refresh_error"))
+              print(f"Snapshot age: {age:.1f} minutes; refresh error: {d.get('refresh_error')}")
+          except (OSError, ValueError, KeyError, TypeError):
+              stale = True
+          if not stale:
+              print("Snapshot fresh; no recovery needed.")
+              raise SystemExit(0)
+          repo = os.environ["GITHUB_REPOSITORY"]
+          runs = json.loads(subprocess.check_output(["gh","run","list","--repo",repo,"--workflow","refresh-nutrition.yml","--limit","20","--json","status,conclusion,createdAt,databaseId"], text=True))
+          if any(r["status"] in ("queued","in_progress","waiting","pending","requested") for r in runs):
+              print("Refresh already active; no duplicate recovery.")
+              raise SystemExit(0)
+          subprocess.run(["gh","workflow","run","refresh-nutrition.yml","--repo",repo,"--ref","main"],check=True)
+          print("::warning::Stale nutrition snapshot; recovery refresh requested.")
+          PY
