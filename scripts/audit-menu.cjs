@@ -28,13 +28,14 @@ const evaluate = new Function('snapshot',
   ];
   return {fixtures:fixtures.map(([food,expected])=>({food,expected,actual:isProteinDish(food)})),
     rows:data.map(r=>{
-      mode='protein';plan='conservative';const rec=recommendation(r),protein=!!rec;plan='published';const publishedRec=recommendation(r);
+      mode='protein';plan='conservative';const rec=recommendation(r),protein=!!rec;plan='estimate';const estimateRec=recommendation(r);plan='published';const publishedRec=recommendation(r);
       mode='volume';category='cookedFruit';const cookedFruit=!!recommendation(r);
       category='raw';const raw=!!recommendation(r);
       mode='carbs';const carbs=!!recommendation(r);
       return {recipe:r.recipe_portion,food:r.food,hall:r.hall,meal:r.meal,station:r.station,
         serving:r.serving,grams:r.grams,protein,cookedFruit,raw,carbs,
-        planning:rec?{ratio:rec.ratio,publishedRatio:publishedRec?.ratio,extraCal:rec.proteinScenario?.extraCal||0,extraFat:rec.proteinScenario?.extraFat||0,assumption:rec.proteinScenario?.reason||null}:null,
+        preparation:estimateRec?.preparation||null,
+        planning:rec?{ratio:rec.ratio,estimateRatio:estimateRec?.ratio,publishedRatio:publishedRec?.ratio,extraCal:rec.proteinScenario?.extraCal||0,extraFat:rec.proteinScenario?.extraFat||0,assumption:rec.proteinScenario?.reason||null}:null,
         quality:r.quality,flags:r.flags,proteinBlock:proteinRankBlock(r,0,'serving'),
         ingredientsAvailable:!!r.ingredients,reference:r.reference||null,
         published:{cal:'umdCal' in r?r.umdCal:r.cal,protein:'umdP' in r?r.umdP:r.p,
@@ -50,6 +51,8 @@ assert(new Set(rows.map(r=>r.recipe)).size===sourceIds.size,'Recipe coverage mis
 assert(rows.every(r=>!r.protein||Number.isFinite(r.effective.cal)&&r.effective.cal>0&&Number.isFinite(r.effective.protein)&&r.effective.protein>0),'Invalid protein recommendation');
 assert(rows.every(r=>!(r.cookedFruit||r.raw)||Number.isFinite(r.grams)&&r.grams>0),'Volume recommendation without weight');
 assert(rows.every(r=>!r.planning||r.planning.ratio<=r.planning.publishedRatio+1e-9),'Planning efficiency exceeds published efficiency');
+assert(rows.every(r=>!r.planning||r.planning.ratio<=r.planning.estimateRatio+1e-9),'Conservative exceeds best-supported efficiency');
+assert(rows.every(r=>!r.planning||Math.abs(r.planning.estimateRatio-r.planning.publishedRatio)<1e-9),'Unsupported default correction');
 const recipes=[...new Map(rows.map(r=>[r.recipe,r])).values()];
 function counts(items){return {total:items.length,protein:items.filter(r=>r.protein).length,
   cookedFruit:items.filter(r=>r.cookedFruit).length,raw:items.filter(r=>r.raw).length,
