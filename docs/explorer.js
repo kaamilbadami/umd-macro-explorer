@@ -45,7 +45,7 @@ function applyRawProduce(r){
 // Oil allowance is a tracking scenario, not a measured recipe correction or upper bound.
 function volumeOilScreen(r) {
   const n=r.food.toLowerCase(), ing=(r.ingredients||'').toLowerCase();
-  const cooked=/roast|grill|saut[eé]|stir[- ]?fry|blister|brais|bak[e]|wilt|brown butter/.test(n);
+  const cooked=/roast|grill|saut[eé]|stir[- ]?fry|blister|brais|bak[e]|wilt|brown butter|steam/.test(n);
   const addedFat=/\b(?:oil|butter|ghee|shortening|margarine)\b/.test(ing)||/\b(?:butter|buttered|ghee|oil)\b/.test(n);
   if(!r.grams||!Number.isFinite(r.fat)||!Number.isFinite(r.cal))return null;
   if(cooked&&!ing&&!addedFat)return {unresolved:true,reason:'Cooking ingredients not yet available; added oil cannot be assessed.'};
@@ -77,7 +77,7 @@ function compactLocations(locations) {
 }
 function portionWarning(food,serving,cal) {
   if (/\b(wrap|sandwich|burger|burrito)\b/i.test(food) && /^(1)\s*(each|ea|piece)\b/i.test(serving) && cal>1500) return 'Unusually high calories for one portion; possible recipe yield error';
-  if (/\bpizza\b/i.test(food) && /^1\s*slice\b/i.test(serving) && cal>800) return 'Unusually high calories for one pizza slice; verify portion';
+  if (/\b(?:pizza|flatbread)\b/i.test(food) && /^1\s*slice\b/i.test(serving) && cal>800) return 'Unusually high calories for one pizza or flatbread slice; verify portion';
   return '';
 }
 function isPlainPotatoDish(food) {
@@ -135,15 +135,16 @@ function foodDensityWarnings(food, ingredients, grams, cal, fat) {
 
 // Name-based discovery, independent of cuisine or serving size.
 function isProteinDish(food){
-  const n=food.trim().toLowerCase();
-  if(/\b(?:burger bun|hot dog bun|bread|roll|tortilla chips?|fish sauce|oyster sauce|chicken stock|beef stock|chicken broth|beef broth)\b/.test(n)&&!/\b(?:sandwich|melt|burger|chicken|beef|turkey)\b/.test(n.replace(/\b(?:burger bun|hot dog bun|fish sauce|oyster sauce|chicken stock|beef stock|chicken broth|beef broth)\b/g,'')))return false;
+  const n=food.trim().toLowerCase().replace(/\s+/g,' ');
+  // Standalone bread, condiments and small topping portions are not protein dishes.
+  if(/\b(?:burger buns?|hamburger rolls?|hot dog (?:buns?|rolls?)|tortilla chips?|fish sauce|oyster sauce|au jus|stock|broth)\b/.test(n))return false;
   if(/^(?:(?:sliced|diced|chopped|shredded|crumbled)\s+(?:deli\s+)?(?:turkey|ham|bacon|salami|pepperoni)|(?:turkey|ham|bacon|salami|pepperoni)\s+(?:sliced|diced|chopped|shredded|crumbled|bits))$/i.test(n))return false;
   if(/\b(?:green beans?|string beans?|bean sprouts)\b/.test(n)&&!/\b(?:chicken|beef|pork|turkey|tofu|fish|shrimp|salmon)\b/.test(n))return false;
-  const main=/\b(?:chicken|turkey|beef|pork|lamb|duck|veal|bison|salmon|cod|tilapia|catfish|swai|haddock|pollock|trout|flounder|halibut|mahi|fish|tuna|shrimp|prawns?|scallops?|crab|tofu|tempeh|seitan|eggs?|edamame|beans?|lentils?|chickpeas?|garbanzo|paneer|dal|daal|dahl|chana|rajma|keema|kofta|kebab|kabob|burger|cheeseburger|hamburger|meatballs?|meatloaf|sausage|bratwurst|chorizo|barbacoa|carnitas|al pastor|taco meat|fajitas?|enchiladas?|gyros?|shawarma)\b/.test(n);
+  if(/\b(?:dressing|mayonnaise|aioli|mustard|vinegar|syrup|seasoning|topping|gravy)\s*$/.test(n))return false;
+  // Recognize mixed meals and regional aliases without promoting plain cheese toppings or bread.
+  const main=/\b(?:chicken|pollo|turkey|beef|pork|lamb|duck|veal|bison|ham|bacon|brisket|salmon|cod|tilapia|catfish|swai|haddock|pollock|trout|flounder|halibut|mahi|fish|tuna|shrimp|prawns?|scallops?|crab|tofu|tempeh|seitan|eggs?|frittata|omelettes?|omelets?|edamame|beans?|lentils?|chickpeas?|garbanzo|pigeon peas|paneer|dal|daal|dahl|chana|rajma|keema|kofta|kebab|kabob|burger|cheeseburger|hamburger|hot dog|meatballs?|meatloaf|sausage|bratwurst|chorizo|barbacoa|carnitas|al pastor|taco meat|fajitas?|enchiladas?|gyros?|shawarma|cottage cheese|greek yogurt|skyr|french dip|cuban sandwich|grilled cheese|vegan club sandwich|bolognese)\b/.test(n);
   if(!main)return false;
-  if(/\b(?:dressing|mayonnaise|aioli|mustard|vinegar|syrup|seasoning|topping)\s*$/.test(n))return false;
   if(/\bsauce\s*$/.test(n)&&!/^(?:(?:grilled|roasted|baked|seared|broiled|fried|steamed|blackened|wild|fresh)\s+)*(?:tilapia|salmon|cod|catfish|swai|haddock|pollock|trout|flounder|halibut|fish|chicken|turkey|beef|pork|shrimp|tofu)\b/.test(n)&&!/\b(?:with|in)\b/.test(n))return false;
-  if(/^(?:fish|oyster|chicken|beef|turkey|shrimp)\s+(?:sauce|gravy|stock|broth)$/.test(n))return false;
   return true;
 }
 function proteinRankBlock(r,minimum,basis){
@@ -510,7 +511,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     if(/\b(?:vinaigrette|dressing|vinegar|mayonnaise|aioli|mustard|syrup)\b/i.test(n))return null;
     if(isFruit(n))return 'fruit';
     if(/\b(sauce|dressing|gravy|aioli|mayonnaise|mustard|vinegar|oil|syrup|seasoning|topping|pickles?|pickled|jalapenos?|banana peppers|herbs?|basil|cilantro|ginger|garlic|scallions|green onions)\b/.test(n) && !/^(garlic roasted|garlic ginger)/.test(n))return null;
-    if(/soup|broth|smoothie|juice|milk|yogurt|cheese|bread|rice|pasta|cookie|cake|ice cream|sorbet|meat|chicken|beef|shrimp|turkey|fish|egg|tofu|potato|quinoa|polenta|farro|tempura/.test(n))return null;
+    if(/\b(?:soup|broth|smoothie|juice|milk|yogurt|cheese|mozzarella|feta|bread|rice|pasta|penne|noodles?|risotto|cookie|cake|ice cream|sorbet|meat|chicken|beef|shrimp|turkey|fish|eggs?|tofu|potato(?:es)?|quinoa|polenta|farro|barley|tempura|chickpeas?|lentils?|black beans?|kidney beans?|white beans?|red beans?|edamame|garbanzo)\b/.test(n))return null;
     
     if(!/broccoli|carrot|squash|zucchini|cabbage|lettuce|romaine|spinach|kale|pepper|mushroom|cucumber|tomato|salad|green bean|cauliflower|sprout|celery|beet|brussel|peas|onion|artichoke|turnip|parsnip/.test(n))return null;
     if(/roast|steam|boil|grill|saut[eé]|stir fry|blister|cooked|brown butter|braised|baked|wilted|hash/.test(n))return 'cooked';
@@ -543,10 +544,10 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     }
     if(mode==='carbs'){
       if(r.severity && !r.reference)return null;
-      if(/banana peppers?|cookie|cake|brownie|pie\b|donut|doughnut|pastry|wrap|burger|chowder|soup|ice cream|sorbet|smoothie|crusted|breaded/.test(n))return null;
-      if((!isFruit(n)&&density!==null&&100*r.carb/r.grams<8)||r.carb<=0||4*r.carb/r.cal<0.35||condiment.test(n))return null;
+      if(/banana peppers?|cookie|cake|brownie|pie\b|donut|doughnut|pastry|wrap|burger|sandwich|panini|flatbread|pizza|chowder|soup|ice cream|sorbet|smoothie|crusted|breaded|cinnamon tortillas|tortilla (?:chips?|strips)/.test(n))return null;
+      if((!isFruit(n)&&density!==null&&100*r.carb/r.grams<8)||r.carb<=0||4*r.carb/r.cal<0.35||/\b(?:sauce|dressing|gravy|aioli|mayonnaise|mustard|vinegar|oil|syrup|seasoning|topping|pickle)\s*$/.test(n))return null;
       let baseline=0,category='';
-      if(/lentil|chickpea|garbanzo|black bean|red bean|anasazi|kidney bean|white bean/.test(n)){baseline=1;category='legume';}
+      if(/lentil|chickpea|garbanzo|black bean|red bean|anasazi|kidney bean|white bean|pigeon peas|\b(?:dal|daal|dahl|chana|rajma)\b/.test(n)){baseline=1;category='legume';}
       else if(/potato|yam/.test(n)&&!/roll|bread|chip|fries|biscuit/.test(n)){baseline=.95;category='potato';}
       else if(/oatmeal|oats|barley|farro/.test(n)){baseline=.85;category='whole grain';}
       else if(isFruit(n)){baseline=.8;category='fruit';}
@@ -625,9 +626,9 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     const notice=$('incompleteProtein');
     notice.replaceChildren();
     const unranked=new Map();
-    if(mode==='protein')for(const r of selected){
-      if(!isProteinDish(r.food))continue;
-      const reason=proteinRankBlock(r,minProteinDensity(),basis);
+    if(mode==='protein')for(const r of hallRows().filter(r=>mealMatches(r)&&(!$('station').value||r.station===$('station').value))){
+      if(!isProteinDish(r.food)||!r.food.toLowerCase().includes($('search').value.toLowerCase()))continue;
+      const reason=excludedFoods.has(foodKey(r))?'Food excluded in preferences':excludedStations.has(r.station)?'Station excluded in preferences: '+r.station:proteinRankBlock(r,minProteinDensity(),basis);
       if(reason)unranked.set(r.food+' — '+reason,{food:r.food,reason});
     }
     notice.hidden=mode!=='protein'||!unranked.size;
