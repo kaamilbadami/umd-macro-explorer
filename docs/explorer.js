@@ -516,12 +516,12 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   }
   const cols=[['hall','Dining hall'],['food','Food'],['serving','Serving'],['grams','Weight (g)'],['meal','Meal'],['station','Station'],['cal','Calories'],['p','Protein (g)'],['carb','Carbs (g)'],['fat','Fat (g)'],['ratio','P/100 kcal'],['quality','Data quality'],['flags','Data flags'],['score','Recommendation score'],['reason','Why recommended']];
 
+  const fmt=v=>v==null?'—':String(+v.toFixed(1));
   function renderMobile(){
     const list=$('mobileList');
     list.replaceChildren();
     $('sectionTitle').textContent=({all:'Browse foods',protein:'Lean protein',volume:'High volume',carbs:'Satiating carbs'})[mode];
     const el=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;};
-    const fmt=v=>v==null?'—':String(+v.toFixed(1));
     const location=r=>compactLocations(r.locations).join(' · ');
     const basisLabel=$('basis').value==='100g'?'per 100 g':'per serving';
     const metricFor=r=>{
@@ -594,7 +594,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     $('method').textContent=({all:'Browse all available foods alphabetically by default, including questionable records. Search by food name or change the sort order to compare macros. Station and food exclusions still apply.',protein:'Ranked by protein per 100 kcal. '+(minProteinDensity()>0?'Minimum '+minProteinDensity()+' g protein per 100 g; unknown weights excluded.':'No density minimum; unknown weights included.')+' Adjust the density minimum in Filters. Zero-calorie entries cannot be ranked.',volume:'Cooked vegetables and fruit are ranked together by calories per 100 g (lowest first). Raw vegetables and salad are available separately. Plain fruit remains eligible from Salad Bar even when that station is excluded. Plain produce uses USDA reference nutrition; unknown weights use labeled estimated medium pieces or a 100 g reference portion. Low reported fat with listed cooking oil may receive an explicit +5 g fat/+45 kcal per 100 g tracking allowance. This is a planning assumption, not a verified upper bound. Cooked dishes with unresolved oil information or other questionable values are excluded. Macros use the selected display basis. Known weight required. ',carbs:'Suggested order (not measured satiety): food category 40%, calorie density 30%, protein efficiency 15%, low fat share 15%. Fiber is unavailable. Compare per 100 g by default; switch to per serving for foods without known weights. Use a macro header or the mobile sort menu to change ordering.'})[mode]+(mode==='all'?'':mode==='protein'?' Flagged rows without a suitable reference are excluded from this ranking and remain in Browse.':(mode==='volume'?' Unresolved questionable rows excluded; reference estimates and oil allowances labeled.':' Likely erroneous rows and unmatched questionable rows excluded; reference estimates labeled.'));
     for(const b of root.querySelectorAll('[data-mode]')){b.setAttribute('aria-pressed',String(b.dataset.mode===mode));}
     shown.sort((a,b)=>{if(mode==='volume'&&key==='volumeOrder')return volumeOrder(a,b);const x=a[key],y=b[key];if(x==null)return y==null?0:1;if(y==null)return -1;return (typeof x==='string'?x.localeCompare(y):x-y)*(desc?-1:1);});
-    $('count').textContent=`${shown.length}${mode==='all'?'':` of ${rankedCount} ranked options`} grouped food options / ${data.length} distinct menu placements (all meals and halls) • ${shown.filter(r=>r.severity===0).length} plausible / ${shown.filter(r=>r.severity===1).length} questionable / ${shown.filter(r=>r.severity===2).length} likely erroneous`+(basis==='100g'?` • ${excluded} selected rows lack weight and are excluded`:'')+(data.some(r=>r.meal==='Unknown'||r.station==='Unknown')?' • Some meal/station labels could not be determined.':'');
+    $('count').textContent=`${shown.length}${mode==='all'?'':` of ${rankedCount} ranked options`} grouped food options · ${$('hall').value||'All dining halls'} · ${$('meal').value||'All meals'} · ${selected.length} matching menu placements • ${shown.filter(r=>r.severity===0).length} plausible / ${shown.filter(r=>r.severity===1).length} questionable / ${shown.filter(r=>r.severity===2).length} likely erroneous`+(basis==='100g'?` • ${excluded} selected rows lack weight and are excluded`:'')+(data.some(r=>r.meal==='Unknown'||r.station==='Unknown')?' • Some meal/station labels could not be determined.':'');
     renderMobile();
     const t=$('table');t.replaceChildren();
     const visible=mode==='volume'?[['food','Food / location'],['density','Cal/100 g'],...(basis==='serving'?[['cal','Cal/serving']]:[]),['p','P (g)'],['carb','C (g)'],['fat','F (g)']]:[['food','Food / location'],['cal',basis==='100g'?'Cal/100 g':'Cal/serving'],['p','P (g)'],['carb','C (g)'],['fat','F (g)'],['ratio','P/100']]; if(mode==='carbs')visible.splice(visible.findIndex(c=>c[0]==='ratio'),1);
@@ -631,7 +631,10 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   $('restoreRank').onclick=()=>{key=mode==='volume'?'volumeOrder':mode==='protein'?'ratio':'score';desc=mode!=='volume';render();};
   $('rankToggle').onclick=()=>{showAllRanked=!showAllRanked;render();};
   for(const b of root.querySelectorAll('[data-mode]'))b.onclick=()=>{window.scrollTo(0,0);basisByMode[mode]=$('basis').value;mode=b.dataset.mode;$('basis').value=basisByMode[mode];showAllRanked=false;key=mode==='volume'?'volumeOrder':mode==='all'?'food':mode==='protein'?'ratio':'score';desc=mode!=='volume'&&mode!=='all';render();};
-  $('hall').onchange=()=>{refreshMeals($('meal').value);render();};
+  let renderedHall=$('hall').value;
+  const changeHall=()=>{const hall=$('hall').value;if(hall===renderedHall)return;const meal=$('meal').value;$('station').value='';refreshMeals(meal);showAllRanked=false;render();renderedHall=hall;};
+  $('hall').addEventListener('input',changeHall);
+  $('hall').addEventListener('change',changeHall);
   $('meal').onchange=()=>{refreshStations();render();};
   for(const id of ['station','search','minP','minProteinDensity','maxC','maxF','quality','volumeCategory'])$(id).oninput=render;
   $('basis').oninput=()=>{basisByMode[mode]=$('basis').value;if(mode==='volume'&&key==='cal'&&$('basis').value==='100g'){key='volumeOrder';desc=false;}render();};
