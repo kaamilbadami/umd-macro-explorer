@@ -1,0 +1,61 @@
+// Run from the repository root: node scripts/audit-menu.cjs [output.json]
+// Exercise the browser's actual parsing, quality and ranking logic on every snapshot row.
+const fs = require('node:fs');
+const source = fs.readFileSync('docs/explorer.js', 'utf8');
+const snapshot = JSON.parse(fs.readFileSync('docs/data.json', 'utf8'));
+function section(start,end){
+  const a=source.indexOf(start),b=source.indexOf(end,a+start.length);
+  if(a<0||b<a)throw new Error('Audit source anchors changed: '+start+' / '+end);
+  return source.slice(a,b);
+}
+function assert(condition,message){if(!condition)throw new Error(message);}
+assert(Array.isArray(snapshot.labels)&&snapshot.labels.length>0,'Empty or invalid snapshot');
+const evaluate = new Function('snapshot',
+  source.slice(0,source.indexOf('async function openExplorer'))+
+  section('  const rows=[];','  // Read the current public snapshot')+
+  section('  const finite=','  const host=')+
+  "let mode='protein',category='cookedFruit';const minProteinDensity=()=>0;const $=()=>({value:category});\n"+
+  section('  const clamp=','  const cols=')+
+  `const fixtures=[
+    ['Pollo Asado',true],['Pollo Saltado',true],['Cottage Cheese',true],
+    ['Vanilla Greek Yogurt',true],['French Dip',true],['Cuban Sandwich',true],
+    ['Southwest Veggie Frittata',true],['Millet & Chia Burger Buns',false],
+    ['Beef Au Jus',false],['Chicken Ramen/Pho Broth',false],
+    ['Creamy Basil Pesto Sauce',false],['Tilapia Mushroom Tomato Herb Butter Sauce',true],
+    ['Fresh Turkey Burger',true],['Moo Goo Gai Pan Chicken',true],
+    ['Paneer Tikka',true],['Pork Al Pastor',true],['Dal Makhani',true],
+    ['Burger Bun',false],['Plain Tofu',true]
+  ];
+  return {fixtures:fixtures.map(([food,expected])=>({food,expected,actual:isProteinDish(food)})),
+    rows:data.map(r=>{
+      mode='protein';const protein=!!recommendation(r);
+      mode='volume';category='cookedFruit';const cookedFruit=!!recommendation(r);
+      category='raw';const raw=!!recommendation(r);
+      mode='carbs';const carbs=!!recommendation(r);
+      return {recipe:r.recipe_portion,food:r.food,hall:r.hall,meal:r.meal,station:r.station,
+        serving:r.serving,grams:r.grams,protein,cookedFruit,raw,carbs,
+        quality:r.quality,flags:r.flags,proteinBlock:proteinRankBlock(r,0,'serving'),
+        ingredientsAvailable:!!r.ingredients,reference:r.reference||null,
+        published:{cal:'umdCal' in r?r.umdCal:r.cal,protein:'umdP' in r?r.umdP:r.p,
+          carbs:'umdCarb' in r?r.umdCarb:r.carb,fat:'umdFat' in r?r.umdFat:r.fat},
+        effective:{cal:r.cal,protein:r.p,carbs:r.carb,fat:r.fat}};
+    })};`);
+const {fixtures,rows}=evaluate(snapshot);
+assert(fixtures.every(x=>x.actual===x.expected),'Protein classifier regression: '+JSON.stringify(fixtures.filter(x=>x.actual!==x.expected)));
+assert(rows.length>0,'No rows evaluated');
+const sourceIds=new Set(snapshot.labels.map(x=>x.recipe_portion));
+assert(rows.length<=snapshot.labels.length,'Unexpected increase in parsed placements');
+assert(new Set(rows.map(r=>r.recipe)).size===sourceIds.size,'Recipe coverage mismatch');
+assert(rows.every(r=>!r.protein||Number.isFinite(r.effective.cal)&&r.effective.cal>0&&Number.isFinite(r.effective.protein)&&r.effective.protein>0),'Invalid protein recommendation');
+assert(rows.every(r=>!(r.cookedFruit||r.raw)||Number.isFinite(r.grams)&&r.grams>0),'Volume recommendation without weight');
+const recipes=[...new Map(rows.map(r=>[r.recipe,r])).values()];
+function counts(items){return {total:items.length,protein:items.filter(r=>r.protein).length,
+  cookedFruit:items.filter(r=>r.cookedFruit).length,raw:items.filter(r=>r.raw).length,
+  carbs:items.filter(r=>r.carbs).length,quality:Object.fromEntries(['Plausible','Questionable','Likely erroneous'].map(q=>[q,items.filter(r=>r.quality===q).length])),
+  ingredientsAvailable:items.filter(r=>r.ingredientsAvailable).length,
+  knownEffectiveWeight:items.filter(r=>r.grams>0).length};}
+const summary={snapshotDate:snapshot.date,retrievedAt:snapshot.retrieved_at,sourcePlacements:snapshot.labels.length,
+  recipeCounts:counts(recipes),placementCounts:counts(rows),classifierTests:fixtures.length,
+  note:'Recipe counts use one representative placement per recipe ID. Eligibility is before user filters. Heuristics do not establish recipe accuracy.'};
+fs.writeFileSync(process.argv[2]||'nutrition-audit.json',JSON.stringify({summary,fixtures,rows},null,2)+'\n');
+console.log(JSON.stringify(summary,null,2));
