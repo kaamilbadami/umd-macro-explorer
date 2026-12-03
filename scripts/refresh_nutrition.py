@@ -1,6 +1,7 @@
 """Refresh public menu snapshots with a bounded, persistent recipe cache."""
 import argparse
 import json
+import re
 import time
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -109,7 +110,31 @@ def main():
             return True
         age = now-datetime.fromisoformat(entry["checked_at"])
         return age > timedelta(days=30 if complete(entry) else 3) or (complete(entry) and not entry.get("ingredients_checked_at"))
-    pending = sorted((k for k in all_recipes if due(k)), key=lambda k:(k not in recipes, not (k not in cache or not complete(cache[k])), cache.get(k,{}).get("checked_at","")))
+    # Use the best placement of each recipe, rather than the last placement.
+    def priority(row):
+        food = row["food"].lower()
+        station = row["station"].lower()
+        if re.search(r"salad bar|deli|made to ord|^woks$", station):
+            return 3
+        if re.search(r"\b(?:sliced|diced|chopped) (?:ham|turkey)|(?:ham|turkey) sliced|bacon bits|dressing|vinaigrette|sauce|topping\b", food):
+            return 3
+        if re.search(r"\b(?:chicken|turkey|beef|pork|salmon|tilapia|cod|fish|shrimp|tofu|tempeh|seitan|lentils?|eggs?)\b", food) and "sides" not in station:
+            return 0
+        if "sides" not in station and not re.search(r"bakery|treats|dessert", station):
+            return 1
+        return 2
+    priorities = {}
+    for row in rows:
+        key = row["recipe_portion"]
+        priorities[key] = min(priorities.get(key, 3), priority(row))
+    # First complete missing current-day main dishes, then other missing current
+    # labels, then current metadata backfill, then future labels.
+    pending = sorted((k for k in all_recipes if due(k)), key=lambda k:(
+        k not in recipes, complete(cache.get(k, {})),
+        priorities.get(k, priority(all_recipes[k])),
+        cache.get(k, {}).get("checked_at", ""), k))
+    print("Pending current incomplete main protein labels:",
+          sum(k in recipes and priorities.get(k)==0 and not complete(cache.get(k,{})) for k in pending))
     fetched = 0
     error = future_error
     def save():
