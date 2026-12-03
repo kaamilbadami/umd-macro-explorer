@@ -25,11 +25,16 @@ def complete(row):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--limit", type=int, default=60)
+    p.add_argument("--full-backfill", action="store_true", help="Process all due recipes within the runtime budget")
+    p.add_argument("--max-minutes", type=int, default=75)
     p.add_argument("--bootstrap", action="store_true")
     p.add_argument("--checkpoint", action="store_true")
     args = p.parse_args()
     if not 0 <= args.limit <= 60:
         p.error("Maximum 60 labels per normal run")
+    if not 1 <= args.max_minutes <= 75:
+        p.error("Runtime budget must be between 1 and 75 minutes")
+    deadline = time.monotonic() + args.max_minutes * 60
     now = datetime.now(timezone.utc)
     day = now.astimezone(ZoneInfo("America/New_York")).date()
     cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
@@ -109,7 +114,7 @@ def main():
         if not entry:
             return True
         age = now-datetime.fromisoformat(entry["checked_at"])
-        return age > timedelta(days=30 if complete(entry) else 3) or (complete(entry) and not entry.get("ingredients_checked_at"))
+        return age > timedelta(days=30 if complete(entry) else 3) or not entry.get("ingredients_checked_at")
     # Prioritize actual dishes, regardless of station or cuisine.
     def priority(row):
         food = re.sub(r"\s+", " ", row["food"].lower().strip())
@@ -150,6 +155,8 @@ def main():
         output = dict(date=day.isoformat(), retrieved_at=datetime.now(timezone.utc).isoformat(), unique_recipes=len(recipes),
                       complete_recipes=ready, placements=len(rows), labels=labels,
                       refresh_error=error, fetched=fetched,
+                      collection_mode="full_backfill" if args.full_backfill else "routine",
+                      pending_due_recipes=sum(due(k) for k in all_recipes),
                       ingredient_recipes=sum(bool(cache.get(k,{}).get("ingredients")) for k in recipes),
                       ingredient_checked_recipes=sum(bool(cache.get(k,{}).get("ingredients_checked_at")) for k in recipes))
         upcoming = {}
@@ -166,9 +173,13 @@ def main():
         print(json.dumps({k:v for k,v in output.items() if k!="labels"},indent=2))
         if args.checkpoint:
             subprocess.run(["bash", "scripts/persist_nutrition.sh"], check=True)
-    targets = [] if error else pending[:args.limit]
+    targets = [] if error else (pending if args.full_backfill else pending[:args.limit])
+    print(f"Collection mode: {'full backfill' if args.full_backfill else 'routine'}; {len(targets)} queued recipes")
     # Checkpoint after each batch without repeating menu requests.
     for key in targets:
+        if time.monotonic() + delay + 20 >= deadline:
+            print("Runtime budget reached; preserving progress for the next run")
+            break
         try:
             label = parse_structured_label(get(all_recipes[key]["url"]))
             entry = {k:label.get(k) for k in (*KEYS,"serving")}
