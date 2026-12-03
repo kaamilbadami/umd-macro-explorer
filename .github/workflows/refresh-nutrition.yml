@@ -8,6 +8,8 @@ on:
         default: false
   schedule:
     - cron: '23,53 * * * *'
+    # Additional backfill slots; skipped after current-day ingredient check coverage reaches 95%.
+    - cron: '08,38 * * * *'
   push:
     paths:
       - '.github/workflows/refresh-nutrition.yml'
@@ -30,7 +32,32 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install 'requests>=2.32,<3' 'beautifulsoup4>=4.12,<5'
       - run: python -m compileall -q scripts
+      - name: Decide whether extra backfill is needed
+        id: backfill
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from pathlib import Path
+          extra = os.environ.get("SCHEDULE") == "08,38 * * * *"
+          needed = True
+          if extra:
+              try:
+                  d = json.loads(Path("docs/data.json").read_text())
+                  rows = {r["recipe_portion"]: r for r in d["labels"]}
+                  today = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+                  checked = sum(bool(r.get("ingredients_checked_at")) for r in rows.values())
+                  needed = d.get("date") != today or not rows or checked / len(rows) < .95
+              except (OSError, ValueError, KeyError, TypeError):
+                  needed = True
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("needed=" + str(needed).lower() + "\n")
+          PY
       - name: Collect and checkpoint
+        if: steps.backfill.outputs.needed == 'true'
         env:
           BOOTSTRAP: ${{ inputs.bootstrap == true }}
         run: |
