@@ -37,8 +37,8 @@ def main():
         previous = json.loads(DATA.read_text())
         for row in previous.get("labels", []):
             if complete(row):
-                cache[row["recipe_portion"]] = {k:row.get(k) for k in (*KEYS,"serving")}
-                cache[row["recipe_portion"]]["checked_at"] = previous["retrieved_at"]
+                cache[row["recipe_portion"]] = {k:row.get(k) for k in (*KEYS,"serving",*META)}
+                cache[row["recipe_portion"]]["checked_at"] = row.get("checked_at") or previous["retrieved_at"]
     session = requests.Session()
     session.headers["User-Agent"] = AGENT + "/0.3 (+https://github.com/kaamilbadami/umd-macro-explorer)"
     robots = RobotFileParser()
@@ -110,29 +110,33 @@ def main():
             return True
         age = now-datetime.fromisoformat(entry["checked_at"])
         return age > timedelta(days=30 if complete(entry) else 3) or (complete(entry) and not entry.get("ingredients_checked_at"))
-    # Use the best placement of each recipe, rather than the last placement.
+    # Prioritize actual dishes, regardless of station or cuisine.
     def priority(row):
-        food = row["food"].lower()
+        food = re.sub(r"\s+", " ", row["food"].lower().strip())
         station = row["station"].lower()
-        if re.search(r"salad bar|deli|made to ord|^woks$", station):
+        if re.search(r"\b(?:burger buns?|hamburger rolls?|hot dog (?:buns?|rolls?)|au jus|stock|broth|dressing|vinaigrette|mayonnaise|aioli|topping)\b", food) or re.search(r"^(?:sliced|diced|chopped) (?:ham|turkey)|^(?:ham|turkey) sliced$|^bacon bits$", food):
             return 3
-        if re.search(r"\b(?:sliced|diced|chopped) (?:ham|turkey)|(?:ham|turkey) sliced|bacon bits|dressing|vinaigrette|sauce|topping\b", food):
-            return 3
-        if re.search(r"\b(?:chicken|turkey|beef|pork|salmon|tilapia|cod|fish|shrimp|tofu|tempeh|seitan|lentils?|eggs?)\b", food) and "sides" not in station:
+        if re.search(r"\b(?:chicken|pollo|turkey|beef|pork|lamb|duck|ham|bacon|salmon|tilapia|cod|catfish|swai|fish|tuna|shrimp|crab|tofu|tempeh|seitan|lentils?|chickpeas?|edamame|beans?|eggs?|frittata|paneer|dal|daal|dahl|chana|rajma|burger|cheeseburger|sausage|barbacoa|carnitas|fajitas?|enchiladas?|shawarma|kofta|kebab|cottage cheese|greek yogurt|french dip|cuban sandwich)\b", food) and not re.search(r"\b(?:green beans?|string beans?|bean sprouts)\b", food) or re.search(r"\b(?:chicken|beef|turkey|tofu|fish|shrimp)\b", food):
             return 0
-        if "sides" not in station and not re.search(r"bakery|treats|dessert", station):
+        if re.search(r"\b(?:roast|roasted|grilled|steamed|sauteed|braised|baked|vegetables?|broccoli|cauliflower|potato(?:es)?|rice|oatmeal|fruit)\b", food):
             return 1
+        if re.search(r"salad bar|deli|bakery|treats|dessert", station):
+            return 3
         return 2
+
     priorities = {}
     for row in rows:
         key = row["recipe_portion"]
         priorities[key] = min(priorities.get(key, 3), priority(row))
-    # First complete missing current-day main dishes, then other missing current
-    # labels, then current metadata backfill, then future labels.
+
+    # Finish missing current nutrition first, then unchecked current ingredients,
+    # then routine refreshes. Old checked metadata must not starve backfill.
     pending = sorted((k for k in all_recipes if due(k)), key=lambda k:(
         k not in recipes, complete(cache.get(k, {})),
+        bool(cache.get(k, {}).get("ingredients_checked_at")),
         priorities.get(k, priority(all_recipes[k])),
         cache.get(k, {}).get("checked_at", ""), k))
+    print("Pending current ingredient checks:", sum(k in recipes and not cache.get(k,{}).get("ingredients_checked_at") for k in pending))
     print("Pending current incomplete main protein labels:",
           sum(k in recipes and priorities.get(k)==0 and not complete(cache.get(k,{})) for k in pending))
     fetched = 0
