@@ -16,7 +16,8 @@ const evaluate = new Function('snapshot',
   section('  const finite=','  const host=')+
   "let mode='protein',category='cookedFruit',plan='conservative';const minProteinDensity=()=>0;const $=id=>({value:id==='proteinPlan'?plan:category});\n"+
   section('  const clamp=','  const cols=')+
-  `const saladFixtures=[['American Grilled Cheese Sandwich',false],['Black Beans',false],['Chicken Strips',false],['Eggs',false],['Plain Tuna',false],['Fried Tofu',false],['Cantaloupe',false],['Chopped Lettuce',true],['Ranch Dressing',true],['Shredded Cheddar Cheese',true],['Crouton',true]];
+  `const grillFixtures=[['Asian Chicken Mongolian Grill','Woks',true],['Tofu','Woks',true],['Edamame','Woks',true],['Teriyaki-Chili Tofu','Woks',false],['Tofu and Edamame Salad','Woks',false],['Moo Goo Gai Pan Chicken','Woks',false],['Steamed Edamame Pods','Roaster',false],['Tofu','Salad Bar',false]];
+  const saladFixtures=[['American Grilled Cheese Sandwich',false],['Black Beans',false],['Chicken Strips',false],['Eggs',false],['Plain Tuna',false],['Fried Tofu',false],['Cantaloupe',false],['Chopped Lettuce',true],['Ranch Dressing',true],['Shredded Cheddar Cheese',true],['Crouton',true]];
   const fixtures=[
     ['Pollo Asado',true],['Pollo Saltado',true],['Cottage Cheese',true],
     ['Vanilla Greek Yogurt',true],['French Dip',true],['Cuban Sandwich',true],
@@ -27,7 +28,7 @@ const evaluate = new Function('snapshot',
     ['Paneer Tikka',true],['Pork Al Pastor',true],['Dal Makhani',true],
     ['Burger Bun',false],['Plain Tofu',true]
   ];
-  return {saladFixtures:saladFixtures.map(([food,expected])=>({food,expected,actual:saladComponent({food,station:'Salad Bar'})})),fixtures:fixtures.map(([food,expected])=>({food,expected,actual:isProteinDish(food)})),
+  return {grillFixtures:grillFixtures.map(([food,station,expected])=>({food,station,expected,actual:grillComponent({food,station},new Set())})),tunaFixtures:[saladTuna({food:'Plain Tuna',station:'Salad Bar'}),!saladTuna({food:'Grilled Tuna',station:'Salad Bar'}),!saladTuna({food:'Plain Tuna',station:'Woks'})],saladFixtures:saladFixtures.map(([food,expected])=>({food,expected,actual:saladComponent({food,station:'Salad Bar'})})),fixtures:fixtures.map(([food,expected])=>({food,expected,actual:isProteinDish(food)})),
     rows:data.map(r=>{
       mode='protein';plan='conservative';const rec=recommendation(r),protein=!!rec;plan='estimate';const estimateRec=recommendation(r);plan='published';const publishedRec=recommendation(r);
       mode='volume';category='cookedFruit';const cookedFruit=!!recommendation(r);
@@ -44,7 +45,8 @@ const evaluate = new Function('snapshot',
           carbs:'umdCarb' in r?r.umdCarb:r.carb,fat:'umdFat' in r?r.umdFat:r.fat},
         effective:{cal:r.cal,protein:r.p,carbs:r.carb,fat:r.fat}};
     })};`);
-const {fixtures,rows,saladFixtures}=evaluate(snapshot);
+const {fixtures,rows,saladFixtures,grillFixtures,tunaFixtures}=evaluate(snapshot);
+assert(grillFixtures.every(x=>x.actual===x.expected)&&tunaFixtures.every(Boolean),'Grill or tuna filter regression');
 assert(saladFixtures.every(x=>x.actual===x.expected),'Salad filter regression: '+JSON.stringify(saladFixtures));
 assert(fixtures.every(x=>x.actual===x.expected),'Protein classifier regression: '+JSON.stringify(fixtures.filter(x=>x.actual!==x.expected)));
 assert(rows.length>0,'No rows evaluated');
@@ -67,7 +69,7 @@ function counts(items){return {total:items.length,protein:items.filter(r=>r.prot
   ingredientsAvailable:items.filter(r=>r.ingredientsAvailable).length,
   knownEffectiveWeight:items.filter(r=>r.grams>0).length};}
 const summary={snapshotDate:snapshot.date,retrievedAt:snapshot.retrieved_at,sourcePlacements:snapshot.labels.length,
-  recipeCounts:counts(recipes),placementCounts:counts(rows),classifierTests:fixtures.length,saladFilterTests:saladFixtures.length,
+  recipeCounts:counts(recipes),placementCounts:counts(rows),classifierTests:fixtures.length,saladFilterTests:saladFixtures.length,grillFilterTests:grillFixtures.length,tunaFilterTests:tunaFixtures.length,
   note:'Recipe counts use one representative placement per recipe ID. Eligibility is before user filters. Heuristics do not establish recipe accuracy.'};
 fs.writeFileSync(process.argv[2]||'nutrition-audit.json',JSON.stringify({summary,fixtures,rows},null,2)+'\n');
 console.log(JSON.stringify(summary,null,2));
