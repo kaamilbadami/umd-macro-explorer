@@ -528,7 +528,7 @@ function auditSnapshot(snapshot){
     return {recipe_portion:r.recipe_portion,food:r.food,hall:r.hall,meal:r.meal,station:r.station,quality:r.quality,flags:r.flags,reference:r.reference||null,grams:r.grams,proteinClassification:classifyProteinRecipe(r),decisions};
   });
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={auditSnapshot,normalizeSnapshot,rankDecision,classifyProteinRecipe,proteinRecipeFingerprint};
+if(typeof module!=='undefined'&&module.exports)module.exports={auditSnapshot,normalizeSnapshot,rankDecision,classifyProteinRecipe,proteinRecipeFingerprint,isProteinDish,fryingOilWarning,lateBreakfast,grillComponent,saladTuna,saladComponent,proteinRankBlock};
 
 async function openExplorer(preferences) {
   // Read the current public snapshot directly: bot commits do not necessarily trigger branch-based Pages builds.
