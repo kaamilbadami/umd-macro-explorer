@@ -272,6 +272,13 @@ async function openExplorer(preferences) {
   const references=[{match:/^(?:(?:sliced|pickled|canned) )?jalape[nñ]os?(?: peppers?)?$/i,cal:27,p:0.92,carb:4.74,fat:0.94,source:"USDA FDC 170080 — canned jalapeños, solids and liquids (approximate match)",url:"https://fdc.nal.usda.gov/food-details/170080/nutrients",eligible:r=>r.cal===0||r.ratio>8},{match:/^(fresh )?steamed broccoli$/i,cal:35,p:2.38,carb:7.18,fat:0.41,source:'USDA FDC 169967 — broccoli, boiled, drained, without salt',url:'https://fdc.nal.usda.gov/food-details/169967/nutrients'}];
   function applyReference(r){
     const raw=applyRawProduce(r);if(raw)return raw;
+    // Recipe-specific planning proxy: plain cooked beans plus an explicit oil assumption.
+    // Not a verified correction; preserve the official label and the original quality flag.
+    if(/^150349\*/.test(r.recipe_portion||'') && /^spicy black beans$/i.test(r.food.trim()) && r.grams>0 && r.severity && r.cal!==null && r.cal*100/r.grams<75 && /black beans/i.test(r.ingredients||'') && /(?:oil|shortening)/i.test(r.ingredients||'')){
+      const ref={cal:132*.97+900*.03,p:8.86*.97,carb:23.71*.97,fat:.54*.97+3};
+      const values=Object.fromEntries(['cal','p','carb','fat'].map(k=>[k,ref[k]*r.grams/100]));
+      return {...r,...values,ratio:100*ref.p/ref.cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'USDA cooked black beans (FDC 173735) with assumed 3 g oil per 100 g finished dish; vegetables and liquid approximated as beans. Planning proxy only; actual oil, dilution and recipe yield unknown.',referenceUrl:'https://fdc.nal.usda.gov/food-details/173735/nutrients',recipePlanningProxy:true};
+    }
     const ref=references.find(x=>x.match.test(r.food));
     if([r.cal,r.p,r.carb,r.fat].some(v=>v===null)||!ref || !r.grams || !r.severity || !(ref.eligible ? ref.eligible(r) : r.cal*100/r.grams<15)) return r;
     const original={cal:r.cal,p:r.p,carb:r.carb,fat:r.fat};
@@ -681,7 +688,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
       if(r.proteinScenario)article.append(el('div','estimate-label','Conservative sensitivity scenario · assumed, not verified macros'));
       else if(r.preparation)article.append(el('div','warning','Preparation uncertainty · '+r.preparation.reason));
       if(r.oilScenario)article.append(el('div','estimate-label','Conservative oil allowance · displayed calories and fat include +45 kcal / +5 g fat per 100 g (assumed, not measured)'));
-      if(r.reference)article.append(el('div','estimate-label','USDA estimate · displayed macros and ranking use reference values'));
+      if(r.reference)article.append(el('div','estimate-label',r.recipePlanningProxy?'Recipe planning estimate · assumed oil; not verified':'USDA estimate · displayed macros and ranking use reference values'));
       article.append(macroLine(r));
       if(r.severity&&!r.reference&&!r.oilScenario)article.append(el('div','warning',r.quality+' · UMD published values'));
       const range=conditionalMacroRange(r.original||r,$('basis').value);
@@ -786,7 +793,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
           if(r.proteinScenario){const note=document.createElement('div');note.className='estimate-label';note.textContent='Planning scenario. Published UMD per serving: '+fmt(r.original.cal)+' kcal, '+fmt(r.original.p)+' g P, '+fmt(r.original.carb)+' g C, '+fmt(r.original.fat)+' g F. '+r.proteinScenario.reason;td.append(note);}
           if(r.oilScenario){const note=document.createElement('div');note.className='estimate-label';note.textContent='Conservative oil allowance (assumed): +45 kcal and +5 g fat per 100 g. UMD per serving: '+fmt(r.original.cal)+' kcal, '+fmt(r.original.fat)+' g fat.';td.append(note);}
           if(r.severity){const q=document.createElement('div');q.className='quality';q.textContent=r.quality+': '+r.flags;td.append(q);appendQualityGuidance(td,r,basis);}
-          if(r.reference){const badge=document.createElement('div');badge.className='estimate-label';badge.textContent='USDA estimate · displayed macros and ranking use reference values';td.append(badge);const note=document.createElement('div');note.className='quality';note.textContent='Reference estimate used ('+r.reference+'). UMD per original serving ('+(r.umdServing||r.serving)+'): '+r.umdCal+' kcal, '+r.umdP+' g P, '+r.umdCarb+' g C, '+r.umdFat+' g F. ';const link=document.createElement('a');link.href=r.referenceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Source';note.append(link);td.append(note);}
+          if(r.reference){const badge=document.createElement('div');badge.className='estimate-label';badge.textContent=r.recipePlanningProxy?'Recipe planning estimate · assumed oil; not verified':'USDA estimate · displayed macros and ranking use reference values';td.append(badge);const note=document.createElement('div');note.className='quality';note.textContent='Reference estimate used ('+r.reference+'). UMD per original serving ('+(r.umdServing||r.serving)+'): '+r.umdCal+' kcal, '+r.umdP+' g P, '+r.umdCarb+' g C, '+r.umdFat+' g F. ';const link=document.createElement('a');link.href=r.referenceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Source';note.append(link);td.append(note);}
 
 
           {const d=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Ingredients';d.append(sum,document.createTextNode(r.ingredients|| (r.ingredientsChecked?'Unavailable from UMD.':'Not yet collected.')));td.append(d);}if(r.tags){const tags=document.createElement('div');tags.className='meta';tags.textContent=r.tags;td.append(tags);}if(r.reason){const d=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Why this option';d.append(sum,document.createTextNode(r.reason));td.append(d);}
