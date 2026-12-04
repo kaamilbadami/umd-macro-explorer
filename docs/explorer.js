@@ -259,6 +259,11 @@ function classifyProteinRecipe(r){
   const id=String(r.recipe_portion||'').split('*')[0], ing=r.ingredients||'', n=r.food||'';
   const reviewed=ing&&reviewedProteinRecipes.find(x=>x.id===id&&x.fingerprint===proteinRecipeFingerprint(r));
   if(reviewed)return {decision:reviewed.decision,reason:reviewed.reason,source:'reviewed recipe'};
+  // Resolve clear ingredient-supported naming ambiguities without fabricating macros.
+  if(/^spanish style jacob trout beans$/i.test(n)&&/cranberry beans/i.test(ing))return {decision:'include',reason:'Jacob trout is the bean name here; cranberry beans listed',source:'ingredient screening'};
+  if(/\byogurt\b/i.test(n)&&/coconutmilk|coconut cream/i.test(ing)&&! /\b(?:soy protein|pea protein|milk protein|whey protein)\b/i.test(ing)&&r.p===0)return {decision:'exclude',reason:'Coconut yogurt with zero published protein',source:'ingredient screening'};
+  if(/^roasted corn[, ]+black beans and tomatoes$/i.test(n)&&/^whole kernel corn/i.test(ing))return {decision:'exclude',reason:'Corn-first vegetable side, not a primary protein',source:'ingredient screening'};
+  if(/^polish turkey sausage & peppers$/i.test(n)&&r.ingredientsChecked&&ing&&!/\b(?:turkey|sausage)\b/i.test(ing))return {decision:'review',reason:'Named sausage missing from ingredient label',source:'ingredient screening'};
   if(!isProteinDish(n))return {decision:'exclude',reason:'Not a recognized protein dish',source:'name rules'};
   // A named fish with no fish evidence may actually be its accompanying sauce.
   const fish=/\b(?:pollock|tilapia|salmon|cod|swai|haddock|halibut|catfish|flounder|trout|mahi|tuna)\b/i;
