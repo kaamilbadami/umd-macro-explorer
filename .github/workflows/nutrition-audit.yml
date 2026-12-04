@@ -5,9 +5,15 @@ on:
     branches: [main]
     paths:
       - 'docs/explorer.js'
+      - 'docs/index.html'
+      - 'scripts/check-release.cjs'
+      - 'scripts/audit_menu.cjs'
+      - 'scripts/protein-review-queue.cjs'
       - 'docs/data.json'
       - 'scripts/audit-menu.cjs'
       - '.github/workflows/nutrition-audit.yml'
+  pull_request:
+    branches: [main]
   schedule:
     - cron: '19 */6 * * *'
 permissions:
@@ -18,11 +24,25 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check JavaScript syntax
-        run: node --check docs/explorer.js
+      - name: Check JavaScript and release consistency
+        run: node scripts/check-release.cjs
+      - name: Check version increment on push
+        if: github.event_name == 'push'
+        env:
+          BASE: ${{ github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: node scripts/check-release.cjs --compare "$BASE" "$HEAD"
+      - name: Check version increment on pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-release.cjs --compare "$BASE" "$HEAD"
       - name: Evaluate every recipe and placement
         run: node scripts/audit-menu.cjs nutrition-audit.json
       - name: Upload complete audit

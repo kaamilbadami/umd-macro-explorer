@@ -6,6 +6,7 @@ on:
     paths:
       - 'docs/**'
       - 'scripts/audit-menu.cjs'
+      - 'scripts/check-release.cjs'
       - '.github/workflows/deploy-pages.yml'
   schedule:
     - cron: '7,22,37,52 * * * *'
@@ -46,7 +47,7 @@ jobs:
       - name: Validate ranking logic
         if: steps.check.outputs.stale == 'true'
         run: |
-          node --check docs/explorer.js
+          node scripts/check-release.cjs
           node scripts/audit-menu.cjs /tmp/menu-audit.json
       - uses: actions/configure-pages@v5
         if: steps.check.outputs.stale == 'true'
