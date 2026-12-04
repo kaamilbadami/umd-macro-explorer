@@ -22,5 +22,9 @@ const reports=menus.map(menu=>{
   return {date:menu.date,retrieved_at:menu.retrieved_at,placements:rows.length,unique_recipes:new Set(rows.map(r=>r.recipe_portion)).size,summary,review,rows};
 });
 fs.mkdirSync('audit-output',{recursive:true});
+const {buildReviewQueue}=require('./protein-review-queue.cjs');
+const proteinReview=buildReviewQueue(menus);
+fs.writeFileSync('audit-output/protein-review-queue.json',JSON.stringify({generated_at:new Date().toISOString(),menu_dates:menus.map(m=>m.date),scope:'Unresolved protein candidates; priority 1=classification or severe issue, 2=blocked, 3=uncertain. No automatic approval.',count:proteinReview.length,items:proteinReview},null,2)+'\n');
+console.log(JSON.stringify({protein_review_queue:proteinReview.length}));
 fs.writeFileSync('audit-output/menu-audit.json',JSON.stringify({generated_at:new Date().toISOString(),scope:'Default ranking decisions, before personal filters; review candidates are heuristics, not verified errors.',menus:reports},null,2));
 for(const r of reports)console.log(JSON.stringify({date:r.date,placements:r.placements,unique_recipes:r.unique_recipes,summary:r.summary,review_placements:r.review.length}));
