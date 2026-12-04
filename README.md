@@ -2,6 +2,12 @@
 
 A lightweight Chrome extension and userscript for comparing published nutrition information across the University of Maryland's three dining halls. Built to make daily meal planning easier.
 
+## Project overview
+
+Dining hall nutrition information can be difficult to compare across locations, serving sizes, and menus. Macro Explorer turns published menu data into a filterable decision-support tool, with explicit checks for missing or implausible values.
+
+The project emphasizes data quality, transparent assumptions, practical ranking criteria, and actionable comparisons rather than treating every published number as accurate. My role focuses on defining the problem, setting analytical requirements, evaluating results, and directing AI-assisted implementation.
+
 ## Features
 
 - Compare South Campus, Yahentamitsi and 251 North menus.
