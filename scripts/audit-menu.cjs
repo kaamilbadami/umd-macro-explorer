@@ -67,7 +67,7 @@ for(const r of normalizeSnapshot(snapshot)){
   }
 }
 const {nutritionDisplayStatus}=require('../docs/explorer.js');
-assert(nutritionDisplayStatus({severity:2,reference:'USDA raw cantaloupe'})==='Use USDA estimate','Reference display warning regression');
+assert(nutritionDisplayStatus({severity:2,reference:'USDA raw cantaloupe'})==='','Reference display warning regression');
 assert(nutritionDisplayStatus({severity:2})==='Do not use listed macros','Unusable label display regression');
 assert(nutritionDisplayStatus({severity:1,reference:'recipe proxy',recipePlanningProxy:true}).includes('cautiously'),'Recipe estimate warning regression');
 const sourceIds=new Set(snapshot.labels.map(x=>x.recipe_portion));

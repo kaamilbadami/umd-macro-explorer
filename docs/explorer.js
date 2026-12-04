@@ -176,7 +176,7 @@ function proteinConfidence(r,scenario){
   const n=r.food.toLowerCase(),ing=r.ingredients||'', reasons=[];
   if(!r.ingredientsChecked||!ing)reasons.push('Ingredient list unavailable');
   if(!r.grams)reasons.push('Serving weight unknown');
-  if(r.severity)reasons.push('Published nutrition flagged');
+  if(r.severity&&(!r.reference||r.recipePlanningProxy))reasons.push('Published nutrition flagged');
   const mixed=/\b(?:chicken|turkey|beef|pork|lamb|fish|salmon|shrimp|tofu)\b/.test(n)&&/\b(?:beans?|broccoli|vegetables?|peppers?|rice|noodles?|pasta|curry|stew|stir[- ]?fry|pan)\b/.test(n);
   if(mixed&&r.grams>0&&100*r.p/r.grams>28)reasons.push('High protein density for a mixed dish; recipe proportions unknown');
   const prep=proteinPreparation(r);
@@ -317,7 +317,7 @@ function proteinOilScenario(r,plan='conservative'){
 }
 // Advice and conditional estimates are separate from UMD values and ranking.
 function nutritionDisplayStatus(r){
-  if(r.reference)return r.recipePlanningProxy?'Rough recipe estimate — track cautiously':'Use USDA estimate';
+  if(r.reference)return r.recipePlanningProxy?'Rough recipe estimate — track cautiously':'';
   if(r.severity===2)return 'Do not use listed macros';
   if(r.proteinScenario||r.oilScenario)return 'Use assumed macros — approximate';
   if(r.severity===1||r.confidence?.tier==='uncertain')return 'Macros uncertain — prefer a better-supported option';
@@ -866,6 +866,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
       if(unit){const primary=el('div','primary-metric',fmt(metric));primary.append(el('small','',unit));main.append(primary);}
       article.append(main);
       if(mode==='protein'&&r.proteinTradeoff)article.append(el('div','meta',r.proteinTradeoff));
+      if(r.reference&&!r.recipePlanningProxy)article.append(el('div','meta','USDA reference'+(r.weightEstimated?' · portion estimated':'')));
       const warning=compactWarnings(r);if(warning)article.append(el('div','warning',warning));
       if(r.locations.some(l=>lateBreakfast(l,snapshot.date,840)))article.append(el('div','warning','Typically until 2 PM weekdays'));
       if(r.displayBasis!==$('basis').value)article.append(el('div','meta',basisLabel(r)+' · weight unavailable'));
@@ -976,6 +977,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
           const name=document.createElement('div');name.className='foodname';name.textContent=r.food;td.append(name);const detail=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');summary.textContent='Details';body.className='desktop-detail';detail.append(summary,body);if(r.url&&r.url.startsWith('https://nutrition.umd.edu/label.aspx?')){const official=document.createElement('a');official.href=r.url;official.textContent='Official label';official.target='_blank';official.rel='noopener noreferrer';body.append(official);}
           const meta=document.createElement('div');meta.className='meta';meta.textContent=r.displayBasis==='serving'?'Per serving: '+r.serving+(r.grams?' ('+Math.round(r.grams)+' g)':''):r.displayBasis==='100g'?'Per 100 g':'Per 100 kcal';body.append(meta);if(r.displayBasis!==basis)td.append(meta.cloneNode(true));for(const {full:locationText,short} of displayLocations(r)){const line=document.createElement('div');line.className='meta';line.textContent=short;line.title=locationText;if(/^Yahentamitsi Dining Hall\s*•.*•\s*Good Food Gluten Free$/i.test(locationText))line.style.color='#7dd3fc';td.append(line);}
           if(mode==='protein'&&r.proteinTradeoff){const note=document.createElement('div');note.className='meta';note.textContent=r.proteinTradeoff;td.append(note);}
+          if(r.reference&&!r.recipePlanningProxy){const source=document.createElement('div');source.className='meta';source.textContent='USDA reference'+(r.weightEstimated?' · portion estimated':'');td.append(source);}
           const warning=compactWarnings(r);if(warning){const note=document.createElement('div');note.className='quality';note.textContent=warning;td.append(note);}
           if(mode==='protein'&&r.confidence){const note=document.createElement('div');note.className=r.confidence.tier==='uncertain'?'quality':'estimate-label';note.textContent=r.confidence.label;note.title=r.confidence.reasons.join(' • ');body.append(note);}
           if(fryingOilWarning(r)&&!(mode==='protein'&&r.confidence?.reasons.some(x=>x===fryingOilWarning(r)))){const note=document.createElement('div');note.className='quality';note.textContent=fryingOilWarning(r);body.append(note);}
@@ -983,7 +985,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
           if(r.preparation&&!r.proteinScenario){const note=document.createElement('div');note.className='quality';note.textContent=r.preparation.reason;body.append(note);}
           if(r.proteinScenario){const note=document.createElement('div');note.className='estimate-label';note.textContent='Planning scenario. Published UMD per serving: '+fmt(r.original.cal)+' kcal, '+fmt(r.original.p)+' g P, '+fmt(r.original.carb)+' g C, '+fmt(r.original.fat)+' g F. '+r.proteinScenario.reason;body.append(note);}
           if(r.oilScenario){const note=document.createElement('div');note.className='estimate-label';note.textContent='Conservative oil allowance (assumed): +45 kcal and +5 g fat per 100 g. UMD per serving: '+fmt(r.original.cal)+' kcal, '+fmt(r.original.fat)+' g fat.';body.append(note);}
-          if(r.severity){const q=document.createElement('div');q.className='quality';q.textContent=r.quality+': '+r.flags;body.append(q);appendQualityGuidance(body,r,r.displayBasis==='100g'?'100g':'serving');}
+          if(r.severity){const q=document.createElement('div');q.className='quality';q.textContent='Original UMD label — '+r.quality+': '+r.flags;body.append(q);appendQualityGuidance(body,r,r.displayBasis==='100g'?'100g':'serving');}
           if(r.reference){const badge=document.createElement('div');badge.className='estimate-label';badge.textContent=r.recipePlanningProxy?'Recipe planning estimate · assumed ingredient proportions; not verified':'USDA estimate · displayed macros and ranking use reference values';body.append(badge);const note=document.createElement('div');note.className='quality';note.textContent='Reference estimate used ('+r.reference+'). UMD per original serving ('+(r.umdServing||r.serving)+'): '+r.umdCal+' kcal, '+r.umdP+' g P, '+r.umdCarb+' g C, '+r.umdFat+' g F. ';const link=document.createElement('a');link.href=r.referenceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Source';note.append(link);body.append(note);}
 
 
