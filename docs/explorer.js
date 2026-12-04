@@ -182,6 +182,7 @@ function saladComponent(r){
   return /\b(?:dressing|vinaigrette|vinegar|croutons?|bacon bits|shredded cheese|parmesan cheese|chow mein noodles|cubed bread|fried shallot|crispy garlic chips|oyster crackers|pumpkin seeds|sunflower seeds|sliced black olives|sliced lemons|spring mix|lettuce|romaine|chopped kale|shredded carrots|shredded cheddar|shredded jack|ham sliced|turkey sliced)\b/i.test(n)||/^(?:olive oil|ff italian|italian creamy|beets|artichoke hearts|kimchi)$/i.test(n);
 }
 function proteinRankBlock(r,minimum,basis){
+  if(/^egg whites?$/i.test(r.food.trim().replace(/\s+/g,' ')))return 'Excluded by preference';
   if(!isProteinDish(r.food))return 'Not a recognized protein dish';
   if(!Number.isFinite(r.cal)||r.cal<=0||!Number.isFinite(r.p)||r.p<=0||!Number.isFinite(r.ratio))return 'Missing or unusable calories/protein';
   if(!r.reference&&(r.severity===2||r.severity&&/high protein|protein density|protein efficiency|missing|calorie\/macro discrepancy/i.test(r.flags||'')))return 'Nutrition needs verification';
