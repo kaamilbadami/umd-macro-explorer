@@ -49,6 +49,23 @@ assert(fixtures.every(x=>x.actual===x.expected),'Protein classifier regression: 
 assert(rows.length>0,'No rows evaluated');
 const reviewed=normalizeSnapshot(snapshot).find(r=>classifyProteinRecipe(r).source==='reviewed recipe');
 if(reviewed)assert(classifyProteinRecipe({...reviewed,ingredients:reviewed.ingredients+' changed'}).source!=='reviewed recipe','Changed recipe reused stale reviewed classification');
+// Regression cases for missing weight, fat-sensitive carbohydrate ranking, and
+// scale invariance (changing serving size must not change normalized rankings).
+const base={station:'Mezza Sides',severity:0,flags:'',ingredientsChecked:true,reference:null};
+const baked={...base,food:'Baked Potato',grams:null,cal:199.2,p:4.8,carb:44.5,fat:0.7,ratio:100*4.8/199.2,ingredients:'Potato'};
+const roasted={...base,food:'Chili Garlic Roasted Potatoes with Fresh Herbs',grams:100,cal:110.7,p:1.9,carb:17.4,fat:3.7,ratio:100*1.9/110.7,ingredients:'Potatoes, oil, garlic'};
+assert(rankDecision(baked,'carbs').score>rankDecision(roasted,'carbs').score,'Plain baked potato ranking regression');
+assert(rankDecision(baked,'carbs').provisionalDensity===true,'Unknown weight must mark rank provisional');
+for(const r of normalizeSnapshot(snapshot)){
+  for(const [mode,opts] of [['protein',{}],['volume',{volumeCategory:'cookedFruit'}],['volume',{volumeCategory:'raw'}],['carbs',{}]]){
+    const first=rankDecision(r,mode,opts);
+    if(first.excluded)continue;
+    assert(Number.isFinite(first.score),'Nonfinite ranking: '+r.food+' '+mode);
+    const scaled={...r};for(const k of ['grams','cal','p','carb','fat'])if(Number.isFinite(scaled[k]))scaled[k]*=2;
+    const second=rankDecision(scaled,mode,opts);
+    assert(!second.excluded&&Math.abs(first.score-second.score)<1e-8,'Serving-scale ranking regression: '+r.food+' '+mode);
+  }
+}
 const sourceIds=new Set(snapshot.labels.map(x=>x.recipe_portion));
 assert(rows.length<=snapshot.labels.length,'Unexpected increase in parsed placements');
 assert(new Set(rows.map(r=>r.recipe)).size===sourceIds.size,'Recipe coverage mismatch');
