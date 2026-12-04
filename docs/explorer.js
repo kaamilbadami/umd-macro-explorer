@@ -273,6 +273,19 @@ function normalizeSnapshot(snapshot){
   const references=[{match:/^(?:(?:sliced|pickled|canned) )?jalape[nñ]os?(?: peppers?)?$/i,cal:27,p:0.92,carb:4.74,fat:0.94,source:"USDA FDC 170080 — canned jalapeños, solids and liquids (approximate match)",url:"https://fdc.nal.usda.gov/food-details/170080/nutrients",eligible:r=>r.cal===0||r.ratio>8},{match:/^(fresh )?steamed broccoli$/i,cal:35,p:2.38,carb:7.18,fat:0.41,source:'USDA FDC 169967 — broccoli, boiled, drained, without salt',url:'https://fdc.nal.usda.gov/food-details/169967/nutrients'}];
   function applyReference(r){
     const raw=applyRawProduce(r);if(raw)return raw;
+    // Explicit ingredient-weight scenarios, not measured recipes. Only replace impossible
+    // labels for the exact recipe ID/name and matching ingredients; retain published values.
+    const recipes=[
+      {id:'050244',name:/^barbacoa with consomme$/i,requires:[/beef/i,/tortillas/i,/salsa/i],parts:[[.60,180,29,0,7],[.20,310,8,52,8],[.20,35,1,7,.3]],note:'60% cooked lean beef round, 20% flour tortilla, 20% salsa/onion/broth proxy'},
+      {id:'151509',name:/^crispy harissa chickpea caesar salad$/i,requires:[/garbanzo beans/i,/eggs/i,/parmesan/i,/caesar dressing/i],parts:[[.55,164,8.86,27.42,2.59],[.15,155,12.6,1.12,10.6],[.10,431,38,4.1,29],[.10,500,2,5,53],[.08,18,.88,3.89,.2],[.02,900,0,0,100]],note:'55% cooked chickpeas, 15% boiled egg, 10% Parmesan, 10% Caesar dressing, 8% tomatoes, 2% added oil; crisping and moisture loss unknown'},
+      {id:'090385',name:/^moroccan fish tagine$/i,requires:[/\bcod\b/i,/olive oil/i,/garbanzo beans/i],parts:[[.65,105,22.8,0,.9],[.25,30,1,6,.2],[.05,164,8.86,27.42,2.59],[.05,900,0,0,100]],note:'65% cooked cod, 25% vegetable sauce, 5% cooked chickpeas, 5% added olive oil'}
+    ];
+    const model=recipes.find(x=>(r.recipe_portion||'').split('*')[0]===x.id&&x.name.test(r.food.trim())&&x.requires.every(re=>re.test(r.ingredients||'')));
+    if(model&&r.grams>0&&r.severity===2&&/Macros exceed serving weight/.test(r.flags||'')){
+      const totals=[0,0,0,0];for(const [weight,...nutrients] of model.parts)nutrients.forEach((v,i)=>totals[i]+=weight*v);
+      const [cal,p,carb,fat]=totals.map(v=>v*r.grams/100);
+      return {...r,cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Illustrative ingredient-weight scenario using rounded generic food-composition values: '+model.note+'. Actual recipe proportions, oil retention and serving yield unknown; not verified nutrition.',referenceUrl:'https://fdc.nal.usda.gov/',recipePlanningProxy:true};
+    }
     // Recipe-specific planning proxy: plain cooked beans plus an explicit oil assumption.
     // Not a verified correction; preserve the official label and the original quality flag.
     if(/^150349\*/.test(r.recipe_portion||'') && /^spicy black beans$/i.test(r.food.trim()) && r.grams>0 && r.severity && r.cal!==null && r.cal*100/r.grams<75 && /black beans/i.test(r.ingredients||'') && /(?:oil|shortening)/i.test(r.ingredients||'')){
@@ -719,7 +732,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
       if(r.proteinScenario)article.append(el('div','estimate-label','Conservative sensitivity scenario · assumed, not verified macros'));
       else if(r.preparation)article.append(el('div','warning','Preparation uncertainty · '+r.preparation.reason));
       if(r.oilScenario)article.append(el('div','estimate-label','Conservative oil allowance · displayed calories and fat include +45 kcal / +5 g fat per 100 g (assumed, not measured)'));
-      if(r.reference)article.append(el('div','estimate-label',r.recipePlanningProxy?'Recipe planning estimate · assumed oil; not verified':'USDA estimate · displayed macros and ranking use reference values'));
+      if(r.reference)article.append(el('div','estimate-label',r.recipePlanningProxy?'Recipe planning estimate · assumed ingredient proportions; not verified':'USDA estimate · displayed macros and ranking use reference values'));
       article.append(macroLine(r));
       if(r.severity&&!r.reference&&!r.oilScenario)article.append(el('div','warning',r.quality+' · UMD published values'));
       const range=conditionalMacroRange(r.original||r,$('basis').value);
@@ -824,7 +837,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
           if(r.proteinScenario){const note=document.createElement('div');note.className='estimate-label';note.textContent='Planning scenario. Published UMD per serving: '+fmt(r.original.cal)+' kcal, '+fmt(r.original.p)+' g P, '+fmt(r.original.carb)+' g C, '+fmt(r.original.fat)+' g F. '+r.proteinScenario.reason;td.append(note);}
           if(r.oilScenario){const note=document.createElement('div');note.className='estimate-label';note.textContent='Conservative oil allowance (assumed): +45 kcal and +5 g fat per 100 g. UMD per serving: '+fmt(r.original.cal)+' kcal, '+fmt(r.original.fat)+' g fat.';td.append(note);}
           if(r.severity){const q=document.createElement('div');q.className='quality';q.textContent=r.quality+': '+r.flags;td.append(q);appendQualityGuidance(td,r,basis);}
-          if(r.reference){const badge=document.createElement('div');badge.className='estimate-label';badge.textContent=r.recipePlanningProxy?'Recipe planning estimate · assumed oil; not verified':'USDA estimate · displayed macros and ranking use reference values';td.append(badge);const note=document.createElement('div');note.className='quality';note.textContent='Reference estimate used ('+r.reference+'). UMD per original serving ('+(r.umdServing||r.serving)+'): '+r.umdCal+' kcal, '+r.umdP+' g P, '+r.umdCarb+' g C, '+r.umdFat+' g F. ';const link=document.createElement('a');link.href=r.referenceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Source';note.append(link);td.append(note);}
+          if(r.reference){const badge=document.createElement('div');badge.className='estimate-label';badge.textContent=r.recipePlanningProxy?'Recipe planning estimate · assumed ingredient proportions; not verified':'USDA estimate · displayed macros and ranking use reference values';td.append(badge);const note=document.createElement('div');note.className='quality';note.textContent='Reference estimate used ('+r.reference+'). UMD per original serving ('+(r.umdServing||r.serving)+'): '+r.umdCal+' kcal, '+r.umdP+' g P, '+r.umdCarb+' g C, '+r.umdFat+' g F. ';const link=document.createElement('a');link.href=r.referenceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Source';note.append(link);td.append(note);}
 
 
           {const d=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Ingredients';d.append(sum,document.createTextNode(r.ingredients|| (r.ingredientsChecked?'Unavailable from UMD.':'Not yet collected.')));td.append(d);}if(r.tags){const tags=document.createElement('div');tags.className='meta';tags.textContent=r.tags;td.append(tags);}if(r.reason){const d=document.createElement('details'),sum=document.createElement('summary');sum.textContent='Why this option';d.append(sum,document.createTextNode(r.reason));td.append(d);}
