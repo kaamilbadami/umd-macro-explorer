@@ -190,6 +190,13 @@ function proteinRankBlock(r,minimum,basis){
 
 // Explicit sensitivity scenario, not a claim that published oil is missing.
 // Evidence-first planning. No inferred oil quantities in the default mode.
+// Missing listed frying fat is a preparation warning, not proof of omitted calories.
+function fryingOilWarning(r){
+  const n=r.food||'', ing=r.ingredients||'';
+  if(!/\b(?:fried|deep[- ]fried|deep[- ]fry)\b/i.test(n)||/\b(?:air[- ]fried|oven[- ]fried)\b/i.test(n)||!ing.trim())return null;
+  if(/\b(?:oil|butter|ghee|shortening|margarine|lard|tallow)\b/i.test(ing))return null;
+  return 'Fried dish: no cooking oil or frying fat listed. Actual oil absorption and whether it is included in published nutrition are unknown; calories and fat may be understated.';
+}
 function proteinPreparation(r){
   if(r.reference||!isProteinDish(r.food))return null;
   const n=r.food.toLowerCase(),ing=r.ingredients||'';
@@ -198,6 +205,8 @@ function proteinPreparation(r){
   const oil=/\b(?:oil|butter|ghee|shortening|margarine)\b/i.test(ing);
   const meat=/\b(?:chicken|pollo|turkey|beef|pork|lamb|salmon|tilapia|cod|catfish|fish|shrimp|tofu|tempeh|paneer)\b/.test(n);
   if(!meat)return null;
+  const frying=fryingOilWarning(r);
+  if(frying)return {kind:'fryingUnknown',reason:frying};
   if(/mongolian grill/i.test(n)&&ing&&!oil&&!/\b(?:sauce|marinade)\b/i.test(ing))return {kind:'component',reason:'Ingredient label appears to describe a protein component, not the final cooked meal. Added oil and sauces are separate and unknown.'};
   if(!ing&&prepared)return {kind:'unknown',reason:'Preparation ingredients unavailable. No automatic oil correction; final macros uncertain.'};
   if(oil&&Number.isFinite(r.fat)&&r.grams>0&&100*r.fat/r.grams<7)return {kind:'lowFat',reason:'Cooking fat is listed and reported total fat is low. Ingredient quantities, meat species/cut and oil retention are unknown; no verified correction.'};
@@ -205,7 +214,7 @@ function proteinPreparation(r){
 }
 function proteinOilScenario(r,plan='conservative'){
   const prep=proteinPreparation(r);
-  if(plan!=='conservative'||!prep||prep.kind==='unknown'||!Number.isFinite(r.fat)||!Number.isFinite(r.cal)||!Number.isFinite(r.p))return null;
+  if(plan!=='conservative'||!prep||['unknown','fryingUnknown'].includes(prep.kind)||!Number.isFinite(r.fat)||!Number.isFinite(r.cal)||!Number.isFinite(r.p))return null;
   // Component: hypothetical added oil. Prepared dish: stress-test a total fat floor,
   // not an assertion that its label is missing all of the listed oil.
   if(!r.grams)return null;
@@ -666,6 +675,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
       main.append(left);
       if(unit){const primary=el('div','primary-metric',fmt(metric));primary.append(el('small','',unit));main.append(primary);}
       article.append(main);
+      if(fryingOilWarning(r)&&!(mode==='protein'&&r.confidence?.reasons.some(x=>x===fryingOilWarning(r))))article.append(el('div','warning',fryingOilWarning(r)));
       if(r.locations.some(l=>lateBreakfast(l,snapshot.date,840)))article.append(el('div','warning','Breakfast station lunch service: typically until 2 PM on weekdays. Availability may vary.'));
       if(mode==='protein'&&r.confidence?.tier==='uncertain')article.append(el('div','warning','Lower confidence · '+r.confidence.reasons.join(' • ')));
       if(r.proteinScenario)article.append(el('div','estimate-label','Conservative sensitivity scenario · assumed, not verified macros'));
@@ -770,6 +780,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
           const name=document.createElement('div');name.className='foodname';name.textContent=r.food;td.append(name);if(r.url&&r.url.startsWith('https://nutrition.umd.edu/label.aspx?')){const official=document.createElement('a');official.href=r.url;official.textContent='Official label';official.target='_blank';official.rel='noopener noreferrer';td.append(official);}
           const meta=document.createElement('div');meta.className='meta';meta.textContent=basis==='serving'?r.serving+(r.grams?' ('+Math.round(r.grams)+' g)':''):'';td.append(meta);for(const locationText of compactLocations(r.locations)){const line=document.createElement('div');line.className='meta';line.textContent=locationText;td.append(line);}
           if(mode==='protein'&&r.confidence?.tier==='uncertain'){const note=document.createElement('div');note.className='quality';note.textContent='Lower confidence: '+r.confidence.reasons.join(' • ');td.append(note);}
+          if(fryingOilWarning(r)&&!(mode==='protein'&&r.confidence?.reasons.some(x=>x===fryingOilWarning(r)))){const note=document.createElement('div');note.className='quality';note.textContent=fryingOilWarning(r);td.append(note);}
           if(r.locations.some(l=>lateBreakfast(l,snapshot.date,840))){const note=document.createElement('div');note.className='meta';note.textContent='Breakfast station lunch service: typically until 2 PM on weekdays. Availability may vary.';td.append(note);}
           if(r.preparation&&!r.proteinScenario){const note=document.createElement('div');note.className='quality';note.textContent=r.preparation.reason;td.append(note);}
           if(r.proteinScenario){const note=document.createElement('div');note.className='estimate-label';note.textContent='Planning scenario. Published UMD per serving: '+fmt(r.original.cal)+' kcal, '+fmt(r.original.p)+' g P, '+fmt(r.original.carb)+' g C, '+fmt(r.original.fat)+' g F. '+r.proteinScenario.reason;td.append(note);}
