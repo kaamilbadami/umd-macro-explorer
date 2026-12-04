@@ -737,7 +737,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     if(!shown.length){list.append(el('p','muted','No matching foods. Try changing your filters or display basis.'));return;}
     for(const r of shown){
       const article=el('article','food-row'), main=el('div','row-main'), left=el('div','');
-      left.append(el('h4','',r.food),el('div','location',location(r)));
+      left.append(el('h4','',r.food));for(const line of compactLocations(r.locations)){const loc=el('div','location',line);if(/^Yahentamitsi Dining Hall\s*•.*•\s*Good Food Gluten Free$/i.test(line))loc.style.color='#7dd3fc';left.append(loc);}
       const [metric,unit]=metricFor(r);
       main.append(left);
       if(unit){const primary=el('div','primary-metric',fmt(metric));primary.append(el('small','',unit));main.append(primary);}
@@ -848,7 +848,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
       for(const [k,label] of visible){const td=tr.insertCell();td.dataset.label=label;const v=r[k];
         if(k==='food'){
           const name=document.createElement('div');name.className='foodname';name.textContent=r.food;td.append(name);if(r.url&&r.url.startsWith('https://nutrition.umd.edu/label.aspx?')){const official=document.createElement('a');official.href=r.url;official.textContent='Official label';official.target='_blank';official.rel='noopener noreferrer';td.append(official);}
-          const meta=document.createElement('div');meta.className='meta';meta.textContent=basis==='serving'?r.serving+(r.grams?' ('+Math.round(r.grams)+' g)':''):'';td.append(meta);for(const locationText of compactLocations(r.locations)){const line=document.createElement('div');line.className='meta';line.textContent=locationText;td.append(line);}
+          const meta=document.createElement('div');meta.className='meta';meta.textContent=basis==='serving'?r.serving+(r.grams?' ('+Math.round(r.grams)+' g)':''):'';td.append(meta);for(const locationText of compactLocations(r.locations)){const line=document.createElement('div');line.className='meta';line.textContent=locationText;if(/^Yahentamitsi Dining Hall\s*•.*•\s*Good Food Gluten Free$/i.test(locationText))line.style.color='#7dd3fc';td.append(line);}
           if(mode==='protein'&&r.confidence){const note=document.createElement('div');note.className=r.confidence.tier==='uncertain'?'quality':'estimate-label';note.textContent=r.confidence.label;note.title=r.confidence.reasons.join(' • ');td.append(note);}
           if(fryingOilWarning(r)&&!(mode==='protein'&&r.confidence?.reasons.some(x=>x===fryingOilWarning(r)))){const note=document.createElement('div');note.className='quality';note.textContent=fryingOilWarning(r);td.append(note);}
           if(r.locations.some(l=>lateBreakfast(l,snapshot.date,840))){const note=document.createElement('div');note.className='meta';note.textContent='Breakfast station lunch service: typically until 2 PM on weekdays. Availability may vary.';td.append(note);}
