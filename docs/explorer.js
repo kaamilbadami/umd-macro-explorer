@@ -136,6 +136,7 @@ function foodDensityWarnings(food, ingredients, grams, cal, fat) {
 
 // Name-based discovery, independent of cuisine or serving size.
 function isProteinDish(food){
+  if(/^(?:chopped turkey bacon|turkey bacon chopped)$/i.test(food.trim()))return false;
   const n=food.trim().toLowerCase().replace(/\s+/g,' ');
   // Standalone bread, condiments and small topping portions are not protein dishes.
   if(/\b(?:burger buns?|hamburger rolls?|hot dog (?:buns?|rolls?)|tortilla chips?|fish sauce|oyster sauce|au jus|stock|broth)\b/.test(n))return false;
@@ -273,6 +274,17 @@ function normalizeSnapshot(snapshot){
   const references=[{match:/^(?:(?:sliced|pickled|canned) )?jalape[nñ]os?(?: peppers?)?$/i,cal:27,p:0.92,carb:4.74,fat:0.94,source:"USDA FDC 170080 — canned jalapeños, solids and liquids (approximate match)",url:"https://fdc.nal.usda.gov/food-details/170080/nutrients",eligible:r=>r.cal===0||r.ratio>8},{match:/^(fresh )?steamed broccoli$/i,cal:35,p:2.38,carb:7.18,fat:0.41,source:'USDA FDC 169967 — broccoli, boiled, drained, without salt',url:'https://fdc.nal.usda.gov/food-details/169967/nutrients'}];
   function applyReference(r){
     const raw=applyRawProduce(r);if(raw)return raw;
+    // Manufacturer-matched base product, finished breading/cooking scenario (not verified).
+    const recipe=(r.recipe_portion||'').split('*')[0], ing=r.ingredients||'';
+    if(recipe==='100340' && /^vegan breaded chicken strips$/i.test(r.food.trim()) && r.grams>0 && r.p!==null && 100*r.p/r.grams>27 && /soy protein isolate/i.test(ing) && /vital wheat gluten/i.test(ing) && /panko/i.test(ing)){
+      const scale=r.grams/(4*28.349523125);
+      const cal=200*scale,p=22*scale,carb=19*scale,fat=4*scale;
+      return {...r,cal,p,carb,fat,ratio:100*p/cal,severity:Math.max(1,r.severity),quality:r.severity===2?'Likely erroneous':'Questionable',flags:[r.flags,'High published protein density relative to manufacturer-matched unbreaded strips; cooked yield unknown'].filter(Boolean).join('; '),umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Gardein foodservice SKU 7426700010 base product (110 kcal, 20 g protein per manufacturer serving); illustrative finished breaded product assumption of 200 kcal, 22 g protein, 19 g carbs and 4 g fat per 4 oz. Actual breading and cooked yield unknown.',referenceUrl:'https://gardein.conagrafoodservice.com/chickn/gardein-chickn-strips-160-oz',recipePlanningProxy:true};
+    }
+    if(recipe==='060185' && /^turkey bacon chopped$/i.test(r.food.trim()) && r.grams>0 && r.cal!==null && 100*r.cal/r.grams<30 && /turkey bacon/i.test(ing)){
+      const scale=r.grams/100,cal=368*scale,p=29.5*scale,carb=4.2*scale,fat=25.9*scale;
+      return {...r,cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'USDA SR Legacy turkey bacon, microwaved (FDC 171639); generic cooked reference, actual brand and cooking yield unknown.',referenceUrl:'https://fdc.nal.usda.gov/food-details/171639/nutrients'};
+    }
     // Explicit ingredient-weight scenarios, not measured recipes. Only replace impossible
     // labels for the exact recipe ID/name and matching ingredients; retain published values.
     const recipes=[
