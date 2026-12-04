@@ -266,7 +266,7 @@ function appendQualityGuidance(parent,r,basis){
   parent.append(block);
 }
 
-async function openExplorer(preferences) {
+function normalizeSnapshot(snapshot){
   const rows=[];
   // Curated USDA SR Legacy reference values per 100 g. Exact names only.
   const references=[{match:/^(?:(?:sliced|pickled|canned) )?jalape[nñ]os?(?: peppers?)?$/i,cal:27,p:0.92,carb:4.74,fat:0.94,source:"USDA FDC 170080 — canned jalapeños, solids and liquids (approximate match)",url:"https://fdc.nal.usda.gov/food-details/170080/nutrients",eligible:r=>r.cal===0||r.ratio>8},{match:/^(fresh )?steamed broccoli$/i,cal:35,p:2.38,carb:7.18,fat:0.41,source:'USDA FDC 169967 — broccoli, boiled, drained, without salt',url:'https://fdc.nal.usda.gov/food-details/169967/nutrients'}];
@@ -285,35 +285,6 @@ async function openExplorer(preferences) {
     const values=Object.fromEntries(['cal','p','carb','fat'].map(k=>[k,ref[k]*r.grams/100]));
     return {...r,...values,ratio:100*ref.p/ref.cal,umdCal:original.cal,umdP:original.p,umdCarb:original.carb,umdFat:original.fat,reference:ref.source,referenceUrl:ref.url};
   }
-  // Read the current public snapshot directly: bot commits do not necessarily trigger branch-based Pages builds.
-  let snapshot;
-  for(const url of ['https://raw.githubusercontent.com/kaamilbadami/umd-macro-explorer/main/docs/data.json','./data.json']){
-    try{
-      const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(12000)});
-      if(!response.ok)throw Error('HTTP '+response.status);
-      const candidate=await response.json();
-      if(!Array.isArray(candidate.labels)||!candidate.labels.length)throw Error('Invalid snapshot');
-      if(!snapshot||Date.parse(candidate.retrieved_at)>Date.parse(snapshot.retrieved_at))snapshot=candidate;
-    }catch(e){console.warn('Snapshot source unavailable',url,e);}
-  }
-  if(!snapshot)throw Error('Data unavailable from both sources');
-  if(!Array.isArray(snapshot.labels))throw Error('Invalid menu snapshot');
-  const currentSnapshot=snapshot;
-  let futureMenus={};
-  for(const url of ['https://raw.githubusercontent.com/kaamilbadami/umd-macro-explorer/main/docs/future.json','./future.json']){
-    try{
-      const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(5000)});
-      if(!response.ok)continue;
-      const future=await response.json();
-      if(future.menus&&typeof future.menus==='object'){futureMenus=future.menus;break;}
-    }catch(e){console.warn('Future menus unavailable',e);}
-  }
-  const dateParts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
-  const localToday=dateParts.year+'-'+dateParts.month+'-'+dateParts.day;
-  const dates=new Map([[currentSnapshot.date,currentSnapshot]]);
-  for(const [date,menu] of Object.entries(futureMenus))if(date>localToday&&date>currentSnapshot.date&&menu.date===date&&Array.isArray(menu.labels)&&menu.labels.length)dates.set(date,menu);
-  const requestedDate=new URL(location.href).searchParams.get('menuDate');
-  if(requestedDate&&dates.has(requestedDate))snapshot=dates.get(requestedDate);
   const finite=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
   const servingRe=/^(\d+(?:\.\d+)?(?:\s+\d+\/\d+|\/\d+)?)\s*(oz|grams?|g)\b/i;
   for(const entry of snapshot.labels){
@@ -359,8 +330,124 @@ async function openExplorer(preferences) {
       const quality=['Plausible','Questionable','Likely erroneous'][severity];
       rows.push({hall,food,serving,tags,ingredients,ingredientsChecked,grams,cal,p,carb,fat,recipe_portion:entry.recipe_portion,url:entry.url,ratio:cal>0&&p!==null?100*p/cal:null,...ctx,quality,severity,flags:flags.join('; ')});
   }
+  return [...new Map(rows.map(r=>[JSON.stringify(r),r])).values()].map(r=>applyReference(r));
+}
+  const clamp=x=>Math.max(0,Math.min(1,x));
+  function isFruit(n){const ref=rawProduceMatch(n);return !!ref&&rawProduce.indexOf(ref)<17;}
+
+  function volumeGroup(n){
+    if(/\b(?:vinaigrette|dressing|vinegar|mayonnaise|aioli|mustard|syrup)\b/i.test(n))return null;
+    if(isFruit(n))return 'fruit';
+    if(/\b(sauce|dressing|gravy|aioli|mayonnaise|mustard|vinegar|oil|syrup|seasoning|topping|pickles?|pickled|jalapenos?|banana peppers|herbs?|basil|cilantro|ginger|garlic|scallions|green onions)\b/.test(n) && !/^(garlic roasted|garlic ginger)/.test(n))return null;
+    if(/\b(?:soup|broth|smoothie|juice|milk|yogurt|cheese|mozzarella|feta|bread|rice|pasta|penne|noodles?|risotto|cookie|cake|ice cream|sorbet|meat|chicken|beef|shrimp|turkey|fish|eggs?|tofu|potato(?:es)?|quinoa|polenta|farro|barley|tempura|chickpeas?|lentils?|black beans?|kidney beans?|white beans?|red beans?|edamame|garbanzo)\b/.test(n))return null;
+    
+    if(!/broccoli|carrot|squash|zucchini|cabbage|lettuce|romaine|spinach|kale|pepper|mushroom|cucumber|tomato|salad|green bean|cauliflower|sprout|celery|beet|brussel|peas|onion|artichoke|turnip|parsnip/.test(n))return null;
+    if(/roast|steam|boil|grill|saut[eé]|stir fry|blister|cooked|brown butter|braised|baked|wilted|hash/.test(n))return 'cooked';
+    if(/^(sliced red onion|diced onion|chopped onion|sliced mushroom|bean sprouts)$/.test(n))return null;
+    return 'raw';
+  }
+  function volumeOrder(a,b){return a.density-b.density;}
+  function rankDecision(r,mode,{minimum=0,plan='conservative',volumeCategory='cookedFruit'}={}){
+    if((r.severity===2&&!r.reference) || (mode==='protein'?r.p===null:[r.p,r.carb,r.fat].some(v=>v===null))||r.cal<=0)return {excluded:"Unusable nutrition or severe quality flag"};
+    const n=r.food.toLowerCase(), density=r.grams?100*r.cal/r.grams:null;
+    const penalty=r.severity===1&&!r.reference?15:0;
+    const condiment=/sauce|dressing|gravy|aioli|mayonnaise|mustard|vinegar|oil|syrup|butter$|seasoning|topping|pickle|chopped (garlic|ginger|basil|cilantro|green onions)|jalapeno/;
+    if(mode==='carbs' && condiment.test(n) && !/chicken|fish|shrimp|potato|rice|lentil|beans/.test(n))return {excluded:"Condiment or topping name"};
+    if(mode==='protein'){
+      if(!Number.isFinite(r.ratio)||!Number.isFinite(r.cal)||r.cal<=0||!Number.isFinite(r.p)||r.p<=0)return {excluded:"Missing or unusable protein/calories"};
+      const block=proteinRankBlock(r,minimum,'serving');if(block)return {excluded:block};
+      const proteinDensity=r.grams>0?100*r.p/r.grams:null;
+      const preparation=proteinPreparation(r);
+      const proteinScenario=proteinOilScenario(r,plan);
+      const ratio=proteinScenario?100*r.p/(r.cal+proteinScenario.extraCal):r.ratio;
+      const confidence=proteinConfidence(r);
+      return {score:ratio,ratio,proteinScenario,preparation,confidence,cuttingTier:plan==='conservative'&&confidence.tier==='uncertain'?1:0,reason:`${ratio.toFixed(2)} g protein/100 kcal • ${proteinDensity===null?'Weight unknown':proteinDensity.toFixed(1)+' g protein/100 g'}${r.severity===1?' • Questionable published values':''}`};
+    }
+    if(mode==='volume'){
+      const group=volumeGroup(n);
+      const category=volumeCategory;
+      if(!group||density===null||!(category==='cookedFruit'?['cooked','fruit'].includes(group):group===category))return {excluded:"Wrong high-volume category or unknown weight"};
+      const oil=volumeOilScreen(r);
+      if(oil?.unresolved)return {excluded:"Cooking oil information unavailable"};
+      if(r.severity&&!r.reference&&(!oil||r.flags!==oil.reason))return {excluded:"Unresolved nutrition quality flag"};
+      const conservative=density+(oil?.extraCal||0);
+      return {density:conservative, fatDensity:100*r.fat/r.grams+(oil?.extraFat||0), score:-conservative, oilScenario:oil, reason:oil?oil.reason:`${group}; ${density.toFixed(1)} kcal/100 g; ${(100*r.fat/r.grams).toFixed(1)} g fat/100 g`};
+    }
+    if(mode==='carbs'){
+      // Prepared potato sides may use the existing explicitly assumed oil allowance.
+      const potatoSide=/\b(?:potatoes?|yams?)\b/.test(n)&&/roast|bak[e]|grill|saut[eé]|steam|boil/.test(n)&&!/\b(?:salad|soup|bread|roll|chips?|fries|chicken|beef|pork|fish|turkey|casserole)\b/.test(n);
+      const oil=potatoSide&&!r.reference?volumeOilScreen(r):null;
+      if(oil?.unresolved)return {excluded:"Cooking oil information unavailable"};
+      if(r.severity && !r.reference && (!oil || r.flags!==oil.reason))return {excluded:"Unresolved nutrition quality flag"};
+      const effectiveCal=r.cal+(oil?oil.extraCal*r.grams/100:0);
+      const effectiveFat=r.fat+(oil?oil.extraFat*r.grams/100:0);
+      const effectiveDensity=density===null?null:density+(oil?.extraCal||0);
+      const effectiveRatio=100*r.p/effectiveCal;
+      if(/banana peppers?|cookie|cake|brownie|pie\b|donut|doughnut|pastry|wrap|burger|sandwich|panini|flatbread|pizza|chowder|soup|ice cream|sorbet|smoothie|crusted|breaded|cinnamon tortillas|tortilla (?:chips?|strips)/.test(n))return {excluded:"Excluded dish type"};
+      if((!isFruit(n)&&density!==null&&100*r.carb/r.grams<8)||r.carb<=0||4*r.carb/effectiveCal<0.35||/\b(?:sauce|dressing|gravy|aioli|mayonnaise|mustard|vinegar|oil|syrup|seasoning|topping|pickle)\s*$/.test(n))return {excluded:"Insufficient carbohydrate density/share or condiment"};
+      let baseline=0,category='';
+      if(/lentil|chickpea|garbanzo|black bean|red bean|anasazi|kidney bean|white bean|pigeon peas|\b(?:dal|daal|dahl|chana|rajma)\b/.test(n)){baseline=1;category='legume';}
+      else if(/potato|yam/.test(n)&&!/roll|bread|chip|fries|biscuit/.test(n)){baseline=.95;category='potato';}
+      else if(/oatmeal|oats|barley|farro/.test(n)){baseline=.85;category='whole grain';}
+      else if(isFruit(n)){baseline=.8;category='fruit';}
+      else if(/brown rice|quinoa|whole wheat/.test(n)){baseline=.7;category='whole grain';}
+      else if(/rice|pasta|noodle|bread|bagel|tortilla|plantain|corn|polenta/.test(n)){baseline=.45;category='starch';}
+      else return {excluded:"Unrecognized carbohydrate category"};
+      if(/fried|fries|chip|crispy/.test(n))baseline*=.55;
+      return {score:40*baseline+30*(effectiveDensity===null?.35:clamp(1-effectiveDensity/350))+15*clamp(effectiveRatio/10)+15*clamp(1-9*effectiveFat/effectiveCal)-(oil?0:penalty),ratio:effectiveRatio,oilScenario:oil,reason:`${category}; ${effectiveDensity===null?'weight unknown':effectiveDensity.toFixed(0)+' kcal/100 g'}; ${(100*9*effectiveFat/effectiveCal).toFixed(0)}% of planning calories from fat; ${effectiveRatio.toFixed(1)} g protein/100 kcal; fiber not available${oil?' • '+oil.reason:''}`};
+    }
+    return {excluded:"Unknown recommendation mode"};
+  }
+
+function auditSnapshot(snapshot){
+  const rows=normalizeSnapshot(snapshot);
+  const grillIds=new Set(rows.filter(r=>/mongolian grill\s+(?:made to ord(?:er)?|build your own)/i.test(r.station)).map(r=>r.recipe_portion));
+  return rows.map(r=>{
+    const hidden=/^deli$/i.test(r.station)?'Deli default':grillComponent(r,grillIds)?'Mongolian Grill component':saladTuna(r)?'Salad Bar tuna':saladComponent(r)?'Salad component':null;
+    const decisions={};
+    for(const [key,mode,volumeCategory] of [['protein','protein','cookedFruit'],['volume','volume','cookedFruit'],['rawVolume','volume','raw'],['carbs','carbs','cookedFruit']]){
+      const result=rankDecision(r,mode,{volumeCategory});
+      const exclusion=hidden==='Salad component'&&key==='rawVolume'?null:hidden;
+      decisions[key]={eligible:!result.excluded&&!exclusion,reason:exclusion||result.excluded||result.reason,rankingEligible:!result.excluded,score:result.score??null};
+    }
+    return {recipe_portion:r.recipe_portion,food:r.food,hall:r.hall,meal:r.meal,station:r.station,quality:r.quality,flags:r.flags,reference:r.reference||null,grams:r.grams,decisions};
+  });
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={auditSnapshot,normalizeSnapshot,rankDecision};
+
+async function openExplorer(preferences) {
+  // Read the current public snapshot directly: bot commits do not necessarily trigger branch-based Pages builds.
+  let snapshot;
+  for(const url of ['https://raw.githubusercontent.com/kaamilbadami/umd-macro-explorer/main/docs/data.json','./data.json']){
+    try{
+      const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+      if(!response.ok)throw Error('HTTP '+response.status);
+      const candidate=await response.json();
+      if(!Array.isArray(candidate.labels)||!candidate.labels.length)throw Error('Invalid snapshot');
+      if(!snapshot||Date.parse(candidate.retrieved_at)>Date.parse(snapshot.retrieved_at))snapshot=candidate;
+    }catch(e){console.warn('Snapshot source unavailable',url,e);}
+  }
+  if(!snapshot)throw Error('Data unavailable from both sources');
+  if(!Array.isArray(snapshot.labels))throw Error('Invalid menu snapshot');
+  const currentSnapshot=snapshot;
+  let futureMenus={};
+  for(const url of ['https://raw.githubusercontent.com/kaamilbadami/umd-macro-explorer/main/docs/future.json','./future.json']){
+    try{
+      const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(5000)});
+      if(!response.ok)continue;
+      const future=await response.json();
+      if(future.menus&&typeof future.menus==='object'){futureMenus=future.menus;break;}
+    }catch(e){console.warn('Future menus unavailable',e);}
+  }
+  const dateParts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+  const localToday=dateParts.year+'-'+dateParts.month+'-'+dateParts.day;
+  const dates=new Map([[currentSnapshot.date,currentSnapshot]]);
+  for(const [date,menu] of Object.entries(futureMenus))if(date>localToday&&date>currentSnapshot.date&&menu.date===date&&Array.isArray(menu.labels)&&menu.labels.length)dates.set(date,menu);
+  const requestedDate=new URL(location.href).searchParams.get('menuDate');
+  if(requestedDate&&dates.has(requestedDate))snapshot=dates.get(requestedDate);
+  const rows=normalizeSnapshot(snapshot);
   const loaded=[...new Set(rows.map(r=>r.hall))],current=null;
-  const data=[...new Map(rows.map(r=>[JSON.stringify(r),r])).values()].map(r=>applyReference(r));
+  const data=rows;
   if(!data.length)throw Error('No menu records available.');
   const host=document.createElement('div');host.id='umd-explorer-v6';document.body.append(host);
   const root=host.attachShadow({mode:'open'});
@@ -590,74 +677,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   $('minProteinDensity').value=typeof savedDensity==='number'&&Number.isFinite(savedDensity)&&savedDensity>=0&&savedDensity<=100?savedDensity:0;
   const minProteinDensity=()=>{const v=$('minProteinDensity').valueAsNumber;return Number.isFinite(v)?Math.max(0,Math.min(100,v)):0;};
   function persist(){try{localStorage.setItem('umd-macro-preferences',JSON.stringify({foods:[...excludedFoods],stations:[...excludedStations],stationDefaultsVersion:5,hideSaladComponents,hideGrillComponents,hideSaladTuna,proteinDefaultsVersion:1,proteinPlanVersion:3,proteinPlan:$('proteinPlan').value,minProteinDensity:minProteinDensity(),hall:$('hall').value,basis:{...basisByMode}}));}catch(e){console.warn(e);}}
-  const clamp=x=>Math.max(0,Math.min(1,x));
-  function isFruit(n){const ref=rawProduceMatch(n);return !!ref&&rawProduce.indexOf(ref)<17;}
-
-  function volumeGroup(n){
-    if(/\b(?:vinaigrette|dressing|vinegar|mayonnaise|aioli|mustard|syrup)\b/i.test(n))return null;
-    if(isFruit(n))return 'fruit';
-    if(/\b(sauce|dressing|gravy|aioli|mayonnaise|mustard|vinegar|oil|syrup|seasoning|topping|pickles?|pickled|jalapenos?|banana peppers|herbs?|basil|cilantro|ginger|garlic|scallions|green onions)\b/.test(n) && !/^(garlic roasted|garlic ginger)/.test(n))return null;
-    if(/\b(?:soup|broth|smoothie|juice|milk|yogurt|cheese|mozzarella|feta|bread|rice|pasta|penne|noodles?|risotto|cookie|cake|ice cream|sorbet|meat|chicken|beef|shrimp|turkey|fish|eggs?|tofu|potato(?:es)?|quinoa|polenta|farro|barley|tempura|chickpeas?|lentils?|black beans?|kidney beans?|white beans?|red beans?|edamame|garbanzo)\b/.test(n))return null;
-    
-    if(!/broccoli|carrot|squash|zucchini|cabbage|lettuce|romaine|spinach|kale|pepper|mushroom|cucumber|tomato|salad|green bean|cauliflower|sprout|celery|beet|brussel|peas|onion|artichoke|turnip|parsnip/.test(n))return null;
-    if(/roast|steam|boil|grill|saut[eé]|stir fry|blister|cooked|brown butter|braised|baked|wilted|hash/.test(n))return 'cooked';
-    if(/^(sliced red onion|diced onion|chopped onion|sliced mushroom|bean sprouts)$/.test(n))return null;
-    return 'raw';
-  }
-  function volumeOrder(a,b){return a.density-b.density;}
-  function recommendation(r){
-    if((r.severity===2&&!r.reference) || (mode==='protein'?r.p===null:[r.p,r.carb,r.fat].some(v=>v===null))||r.cal<=0)return null;
-    const n=r.food.toLowerCase(), density=r.grams?100*r.cal/r.grams:null;
-    const penalty=r.severity===1&&!r.reference?15:0;
-    const condiment=/sauce|dressing|gravy|aioli|mayonnaise|mustard|vinegar|oil|syrup|butter$|seasoning|topping|pickle|chopped (garlic|ginger|basil|cilantro|green onions)|jalapeno/;
-    if(mode==='carbs' && condiment.test(n) && !/chicken|fish|shrimp|potato|rice|lentil|beans/.test(n))return null;
-    if(mode==='protein'){
-      if(!Number.isFinite(r.ratio)||!Number.isFinite(r.cal)||r.cal<=0||!Number.isFinite(r.p)||r.p<=0)return null;
-      const minimum=minProteinDensity();
-      if(proteinRankBlock(r,minimum,'serving'))return null;
-      const proteinDensity=r.grams>0?100*r.p/r.grams:null;
-      const plan=$('proteinPlan').value;
-      const preparation=proteinPreparation(r);
-      const proteinScenario=proteinOilScenario(r,plan);
-      const ratio=proteinScenario?100*r.p/(r.cal+proteinScenario.extraCal):r.ratio;
-      const confidence=proteinConfidence(r);
-      return {score:ratio,ratio,proteinScenario,preparation,confidence,cuttingTier:plan==='conservative'&&confidence.tier==='uncertain'?1:0,reason:`${ratio.toFixed(2)} g protein/100 kcal • ${proteinDensity===null?'Weight unknown':proteinDensity.toFixed(1)+' g protein/100 g'}${r.severity===1?' • Questionable published values':''}`};
-    }
-    if(mode==='volume'){
-      const group=volumeGroup(n);
-      const category=$('volumeCategory').value;
-      if(!group||density===null||!(category==='cookedFruit'?['cooked','fruit'].includes(group):group===category))return null;
-      const oil=volumeOilScreen(r);
-      if(oil?.unresolved)return null;
-      if(r.severity&&!r.reference&&(!oil||r.flags!==oil.reason))return null;
-      const conservative=density+(oil?.extraCal||0);
-      return {density:conservative, fatDensity:100*r.fat/r.grams+(oil?.extraFat||0), score:-conservative, oilScenario:oil, reason:oil?oil.reason:`${group}; ${density.toFixed(1)} kcal/100 g; ${(100*r.fat/r.grams).toFixed(1)} g fat/100 g`};
-    }
-    if(mode==='carbs'){
-      // Prepared potato sides may use the existing explicitly assumed oil allowance.
-      const potatoSide=/\b(?:potatoes?|yams?)\b/.test(n)&&/roast|bak[e]|grill|saut[eé]|steam|boil/.test(n)&&!/\b(?:salad|soup|bread|roll|chips?|fries|chicken|beef|pork|fish|turkey|casserole)\b/.test(n);
-      const oil=potatoSide&&!r.reference?volumeOilScreen(r):null;
-      if(oil?.unresolved)return null;
-      if(r.severity && !r.reference && (!oil || r.flags!==oil.reason))return null;
-      const effectiveCal=r.cal+(oil?oil.extraCal*r.grams/100:0);
-      const effectiveFat=r.fat+(oil?oil.extraFat*r.grams/100:0);
-      const effectiveDensity=density===null?null:density+(oil?.extraCal||0);
-      const effectiveRatio=100*r.p/effectiveCal;
-      if(/banana peppers?|cookie|cake|brownie|pie\b|donut|doughnut|pastry|wrap|burger|sandwich|panini|flatbread|pizza|chowder|soup|ice cream|sorbet|smoothie|crusted|breaded|cinnamon tortillas|tortilla (?:chips?|strips)/.test(n))return null;
-      if((!isFruit(n)&&density!==null&&100*r.carb/r.grams<8)||r.carb<=0||4*r.carb/effectiveCal<0.35||/\b(?:sauce|dressing|gravy|aioli|mayonnaise|mustard|vinegar|oil|syrup|seasoning|topping|pickle)\s*$/.test(n))return null;
-      let baseline=0,category='';
-      if(/lentil|chickpea|garbanzo|black bean|red bean|anasazi|kidney bean|white bean|pigeon peas|\b(?:dal|daal|dahl|chana|rajma)\b/.test(n)){baseline=1;category='legume';}
-      else if(/potato|yam/.test(n)&&!/roll|bread|chip|fries|biscuit/.test(n)){baseline=.95;category='potato';}
-      else if(/oatmeal|oats|barley|farro/.test(n)){baseline=.85;category='whole grain';}
-      else if(isFruit(n)){baseline=.8;category='fruit';}
-      else if(/brown rice|quinoa|whole wheat/.test(n)){baseline=.7;category='whole grain';}
-      else if(/rice|pasta|noodle|bread|bagel|tortilla|plantain|corn|polenta/.test(n)){baseline=.45;category='starch';}
-      else return null;
-      if(/fried|fries|chip|crispy/.test(n))baseline*=.55;
-      return {score:40*baseline+30*(effectiveDensity===null?.35:clamp(1-effectiveDensity/350))+15*clamp(effectiveRatio/10)+15*clamp(1-9*effectiveFat/effectiveCal)-(oil?0:penalty),ratio:effectiveRatio,oilScenario:oil,reason:`${category}; ${effectiveDensity===null?'weight unknown':effectiveDensity.toFixed(0)+' kcal/100 g'}; ${(100*9*effectiveFat/effectiveCal).toFixed(0)}% of planning calories from fat; ${effectiveRatio.toFixed(1)} g protein/100 kcal; fiber not available${oil?' • '+oil.reason:''}`};
-    }
-    return null;
-  }
+  function recommendation(r){const result=rankDecision(r,mode,{minimum:minProteinDensity(),plan:$('proteinPlan').value,volumeCategory:$('volumeCategory').value});return result.excluded?null:result;}
   const cols=[['hall','Dining hall'],['food','Food'],['serving','Serving'],['grams','Weight (g)'],['meal','Meal'],['station','Station'],['cal','Calories'],['p','Protein (g)'],['carb','Carbs (g)'],['fat','Fat (g)'],['ratio','P/100 kcal'],['quality','Data quality'],['flags','Data flags'],['score','Recommendation score'],['reason','Why recommended']];
 
   const fmt=v=>v==null?'—':String(+v.toFixed(1));
@@ -827,4 +847,4 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   render();
 }
 
-(async()=>{try{let preferences={};try{preferences=JSON.parse(localStorage.getItem('umd-macro-preferences')||'{}')||{};}catch{}await openExplorer(preferences);document.getElementById('loading').remove();}catch(e){document.getElementById('loading').textContent='Unable to load menu: '+e.message;console.error(e);}})();
+if(typeof document!=='undefined')(async()=>{try{let preferences={};try{preferences=JSON.parse(localStorage.getItem('umd-macro-preferences')||'{}')||{};}catch{}await openExplorer(preferences);document.getElementById('loading').remove();}catch(e){document.getElementById('loading').textContent='Unable to load menu: '+e.message;console.error(e);}})();
