@@ -66,6 +66,10 @@ for(const r of normalizeSnapshot(snapshot)){
     assert(!second.excluded&&Math.abs(first.score-second.score)<1e-8,'Serving-scale ranking regression: '+r.food+' '+mode);
   }
 }
+const {nutritionDisplayStatus}=require('../docs/explorer.js');
+assert(nutritionDisplayStatus({severity:2,reference:'USDA raw cantaloupe'})==='Use USDA estimate','Reference display warning regression');
+assert(nutritionDisplayStatus({severity:2})==='Do not use listed macros','Unusable label display regression');
+assert(nutritionDisplayStatus({severity:1,reference:'recipe proxy',recipePlanningProxy:true}).includes('cautiously'),'Recipe estimate warning regression');
 const sourceIds=new Set(snapshot.labels.map(x=>x.recipe_portion));
 assert(rows.length<=snapshot.labels.length,'Unexpected increase in parsed placements');
 assert(new Set(rows.map(r=>r.recipe)).size===sourceIds.size,'Recipe coverage mismatch');
