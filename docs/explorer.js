@@ -184,7 +184,7 @@ function saladComponent(r){
   return /\b(?:dressing|vinaigrette|vinegar|croutons?|bacon bits|shredded cheese|parmesan cheese|chow mein noodles|cubed bread|fried shallot|crispy garlic chips|oyster crackers|pumpkin seeds|sunflower seeds|sliced black olives|sliced lemons|spring mix|lettuce|romaine|chopped kale|shredded carrots|shredded cheddar|shredded jack|ham sliced|turkey sliced)\b/i.test(n)||/^(?:olive oil|ff italian|italian creamy|beets|artichoke hearts|kimchi)$/i.test(n);
 }
 function proteinRankBlock(r,minimum,basis){
-  if(/^egg whites?$/i.test(r.food.trim().replace(/\s+/g,' ')))return 'Excluded by preference';
+  if(/^(?:(?:scrambled|plain|cooked|liquid|pasteurized) )*egg whites?(?: scrambled)?$/i.test(r.food.trim().replace(/\s+/g,' ')))return 'Excluded by preference';
   if(!isProteinDish(r.food))return 'Not a recognized protein dish';
   if(!Number.isFinite(r.cal)||r.cal<=0||!Number.isFinite(r.p)||r.p<=0||!Number.isFinite(r.ratio))return 'Missing or unusable calories/protein';
   if(!r.reference&&(r.severity===2||r.severity&&/high protein|protein density|protein efficiency|missing|calorie\/macro discrepancy/i.test(r.flags||'')))return 'Nutrition needs verification';
@@ -789,7 +789,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     if(mode==='protein')for(const r of selected){
       if(!isProteinDish(r.food)||!r.food.toLowerCase().includes($('search').value.toLowerCase()))continue;
       const reason=proteinRankBlock(r,minProteinDensity(),basis);
-      if(reason)unranked.set(r.food+' — '+reason,{food:r.food,reason,row:r});
+      if(reason&&reason!=='Excluded by preference')unranked.set(r.food+' — '+reason,{food:r.food,reason,row:r});
     }
     const hidden=new Map();
     for(const r of scoped){const reason=hiddenReason(r);if(reason&&r.food.toLowerCase().includes($('search').value.toLowerCase()))hidden.set(JSON.stringify([r.food,r.station,reason]),{food:r.food,station:r.station,reason});}
