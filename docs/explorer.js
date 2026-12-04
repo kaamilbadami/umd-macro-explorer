@@ -205,10 +205,70 @@ function saladComponent(r){
   if(rawProduceMatch(n))return rawProduce.indexOf(rawProduceMatch(n))>=17;
   return /\b(?:dressing|vinaigrette|vinegar|croutons?|bacon bits|shredded cheese|parmesan cheese|chow mein noodles|cubed bread|fried shallot|crispy garlic chips|oyster crackers|pumpkin seeds|sunflower seeds|sliced black olives|sliced lemons|spring mix|lettuce|romaine|chopped kale|shredded carrots|shredded cheddar|shredded jack|ham sliced|turkey sliced)\b/i.test(n)||/^(?:olive oil|ff italian|italian creamy|beets|artichoke hearts|kimchi)$/i.test(n);
 }
+// Persistent reviewed classifications, versioned by recipe ID and ingredient/name fingerprint.
+// Decisions expire on recipe composition changes; they never override nutrition quality checks.
+const reviewedProteinRecipes=[
+  {
+    "id": "135276",
+    "fingerprint": "77b36230",
+    "decision": "exclude",
+    "reason": "Standalone dip",
+    "food": "Tomato Bacon Cream Cheese Dip"
+  },
+  {
+    "id": "050029",
+    "fingerprint": "c9861bff",
+    "decision": "include",
+    "reason": "Reviewed protein dish; nutrition checks still apply",
+    "food": "Salisbury Steak"
+  },
+  {
+    "id": "090039",
+    "fingerprint": "74c15715",
+    "decision": "review",
+    "reason": "Named pollock absent from ingredient list",
+    "food": "Coconut Tumeric Pollock With Spinach Tomato Sauce"
+  },
+  {
+    "id": "150304",
+    "fingerprint": "a3eb9ced",
+    "decision": "exclude",
+    "reason": "Vegetable side with turkey seasoning",
+    "food": "Collard Green with Smoked Turkey"
+  },
+  {
+    "id": "050164",
+    "fingerprint": "e965d705",
+    "decision": "include",
+    "reason": "Reviewed protein dish; nutrition checks still apply",
+    "food": "Meatball no sauce"
+  },
+  {
+    "id": "126782",
+    "fingerprint": "b70e7f0b",
+    "decision": "include",
+    "reason": "Reviewed protein dish; nutrition checks still apply",
+    "food": "Western Fritatta"
+  }
+];
+function proteinRecipeFingerprint(r){
+  const v=JSON.stringify([String(r.food||'').trim().toLowerCase(),String(r.ingredients||'').trim().toLowerCase().replace(/\s+/g,' ')]);
+  let h=2166136261;for(let i=0;i<v.length;i++)h=Math.imul(h^v.charCodeAt(i),16777619);return (h>>>0).toString(16);
+}
+function classifyProteinRecipe(r){
+  const id=String(r.recipe_portion||'').split('*')[0], ing=r.ingredients||'', n=r.food||'';
+  const reviewed=ing&&reviewedProteinRecipes.find(x=>x.id===id&&x.fingerprint===proteinRecipeFingerprint(r));
+  if(reviewed)return {decision:reviewed.decision,reason:reviewed.reason,source:'reviewed recipe'};
+  if(!isProteinDish(n))return {decision:'exclude',reason:'Not a recognized protein dish',source:'name rules'};
+  // A named fish with no fish evidence may actually be its accompanying sauce.
+  const fish=/\b(?:pollock|tilapia|salmon|cod|swai|haddock|halibut|catfish|flounder|trout|mahi|tuna)\b/i;
+  if(r.ingredientsChecked&&ing&&fish.test(n)&&! /\b(?:pollock|tilapia|salmon|cod|swai|haddock|halibut|catfish|flounder|trout|mahi|tuna|fish|surimi)\b/i.test(ing))return {decision:'review',reason:'Named fish missing from ingredient label; verify recipe',source:'ingredient screening'};
+  return {decision:'include',reason:'Recognized protein dish',source:'name rules'};
+}
 function proteinRankBlock(r,minimum,basis){
   if(/^(?:(?:scrambled|plain|cooked|liquid|pasteurized) )*egg whites?(?: scrambled)?$/i.test(r.food.trim().replace(/\s+/g,' ')))return 'Excluded by preference';
-  if(!isProteinDish(r.food))return 'Not a recognized protein dish';
-  if(/\bpollock\b/i.test(r.food)&&r.ingredientsChecked&&r.ingredients&&!/\b(?:pollock|fish|surimi)\b/i.test(r.ingredients))return 'Named fish missing from ingredient label; verify recipe';
+  const classification=classifyProteinRecipe(r);
+  if(classification.decision!=='include')return classification.reason;
   if(!Number.isFinite(r.cal)||r.cal<=0||!Number.isFinite(r.p)||r.p<=0||!Number.isFinite(r.ratio))return 'Missing or unusable calories/protein';
   if(!r.reference&&(r.severity===2||r.severity&&/high protein|protein density|protein efficiency|missing|calorie\/macro discrepancy/i.test(r.flags||'')))return 'Nutrition needs verification';
   if(basis==='100g'&&!r.grams)return 'Serving weight unknown; switch to per serving';
@@ -465,10 +525,10 @@ function auditSnapshot(snapshot){
       const exclusion=hidden==='Salad component'&&key==='rawVolume'?null:hidden;
       decisions[key]={eligible:!result.excluded&&!exclusion,reason:exclusion||result.excluded||result.reason,rankingEligible:!result.excluded,score:result.score??null};
     }
-    return {recipe_portion:r.recipe_portion,food:r.food,hall:r.hall,meal:r.meal,station:r.station,quality:r.quality,flags:r.flags,reference:r.reference||null,grams:r.grams,decisions};
+    return {recipe_portion:r.recipe_portion,food:r.food,hall:r.hall,meal:r.meal,station:r.station,quality:r.quality,flags:r.flags,reference:r.reference||null,grams:r.grams,proteinClassification:classifyProteinRecipe(r),decisions};
   });
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={auditSnapshot,normalizeSnapshot,rankDecision};
+if(typeof module!=='undefined'&&module.exports)module.exports={auditSnapshot,normalizeSnapshot,rankDecision,classifyProteinRecipe,proteinRecipeFingerprint};
 
 async function openExplorer(preferences) {
   // Read the current public snapshot directly: bot commits do not necessarily trigger branch-based Pages builds.
@@ -812,7 +872,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     notice.replaceChildren();
     const unranked=new Map();
     if(mode==='protein')for(const r of selected){
-      if(!isProteinDish(r.food)||!r.food.toLowerCase().includes($('search').value.toLowerCase()))continue;
+      if(classifyProteinRecipe(r).decision==='exclude'||!r.food.toLowerCase().includes($('search').value.toLowerCase()))continue;
       const reason=proteinRankBlock(r,minProteinDensity(),basis);
       if(reason&&reason!=='Excluded by preference')unranked.set(r.food+' — '+reason,{food:r.food,reason,row:r});
     }
