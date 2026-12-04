@@ -3,20 +3,12 @@
 const fs = require('node:fs');
 const source = fs.readFileSync('docs/explorer.js', 'utf8');
 const snapshot = JSON.parse(fs.readFileSync('docs/data.json', 'utf8'));
-function section(start,end){
-  const a=source.indexOf(start),b=source.indexOf(end,a+start.length);
-  if(a<0||b<a)throw new Error('Audit source anchors changed: '+start+' / '+end);
-  return source.slice(a,b);
-}
+const {normalizeSnapshot,rankDecision,classifyProteinRecipe,proteinRecipeFingerprint,isProteinDish,fryingOilWarning,lateBreakfast,grillComponent,saladTuna,saladComponent,proteinRankBlock}=require('../docs/explorer.js');
 function assert(condition,message){if(!condition)throw new Error(message);}
 assert(Array.isArray(snapshot.labels)&&snapshot.labels.length>0,'Empty or invalid snapshot');
-const evaluate = new Function('snapshot',
-  source.slice(0,source.indexOf('async function openExplorer'))+
-  section('  const rows=[];','  // Read the current public snapshot')+
-  section('  const finite=','  const host=')+
-  "let mode='protein',category='cookedFruit',plan='conservative';const minProteinDensity=()=>0;const $=id=>({value:id==='proteinPlan'?plan:category});\n"+
-  section('  const clamp=','  const cols=')+
-  `const fryingFixtures=[['Georgia Gold Fried Chicken Legs','Chicken Drumstick, BBQ Sauce',true],['Fried Tofu','Tofu, Cornstarch',true],['Fried Sweet Plantains','Plantain, Salt',true],['Fried Chicken','Chicken, Canola Oil',false],['Air-Fried Chicken','Chicken',false],['Oven Fried Chicken','Chicken',false],['Grilled Chicken','Chicken',false],['Fried Chicken','',false]];
+function evaluate(snapshot){
+  const data=normalizeSnapshot(snapshot);
+  const fryingFixtures=[['Georgia Gold Fried Chicken Legs','Chicken Drumstick, BBQ Sauce',true],['Fried Tofu','Tofu, Cornstarch',true],['Fried Sweet Plantains','Plantain, Salt',true],['Fried Chicken','Chicken, Canola Oil',false],['Air-Fried Chicken','Chicken',false],['Oven Fried Chicken','Chicken',false],['Grilled Chicken','Chicken',false],['Fried Chicken','',false]];
   const timeFixtures=[['Yahentamitsi Dining Hall','Lunch','Breakfast','2026-12-03',839,false],['Yahentamitsi Dining Hall','Lunch','Breakfast','2026-12-03',840,true],['South Campus','Lunch','Breakfast','2026-12-04',900,true],['251 North','Lunch','Breakfast','2026-12-03',900,false],['Yahentamitsi Dining Hall','Dinner','Breakfast','2026-12-03',1000,false],['Yahentamitsi Dining Hall','Lunch','Woks','2026-12-03',900,false],['Yahentamitsi Dining Hall','Lunch','Breakfast','2026-12-05',900,false]];
   const grillFixtures=[['Asian Chicken Mongolian Grill','Woks',true],['Tofu','Woks',true],['Edamame','Woks',true],['Teriyaki-Chili Tofu','Woks',false],['Tofu and Edamame Salad','Woks',false],['Moo Goo Gai Pan Chicken','Woks',false],['Steamed Edamame Pods','Roaster',false],['Tofu','Salad Bar',false]];
   const saladFixtures=[['American Grilled Cheese Sandwich',false],['Black Beans',false],['Chicken Strips',false],['Eggs',false],['Plain Tuna',false],['Fried Tofu',false],['Cantaloupe',false],['Chopped Lettuce',true],['Ranch Dressing',true],['Shredded Cheddar Cheese',true],['Crouton',true]];
@@ -28,25 +20,26 @@ const evaluate = new Function('snapshot',
     ['Creamy Basil Pesto Sauce',false],['Tilapia Mushroom Tomato Herb Butter Sauce',true],
     ['Fresh Turkey Burger',true],['Moo Goo Gai Pan Chicken',true],
     ['Paneer Tikka',true],['Pork Al Pastor',true],['Dal Makhani',true],
-    ['Burger Bun',false],['Plain Tofu',true]
+    ['Burger Bun',false],['Plain Tofu',true],['Collard Green with Smoked Turkey',false],['Tomato Bacon Cream Cheese Dip',false],['Meatball no sauce',true],['Salisbury Steak',true],['Western Fritatta',true],['Chicken with Oyster Sauce',true],['String Bean Chicken',true],['Fish Sauce',false]
   ];
   return {fryingFixtures:fryingFixtures.map(([food,ingredients,expected])=>({food,expected,actual:!!fryingOilWarning({food,ingredients})})),timeFixtures:timeFixtures.map(([hall,meal,station,date,minute,expected])=>({hall,meal,station,date,minute,expected,actual:lateBreakfast({hall,meal,station},date,minute)})),grillFixtures:grillFixtures.map(([food,station,expected])=>({food,station,expected,actual:grillComponent({food,station},new Set())})),tunaFixtures:[saladTuna({food:'Plain Tuna',station:'Salad Bar'}),!saladTuna({food:'Grilled Tuna',station:'Salad Bar'}),!saladTuna({food:'Plain Tuna',station:'Woks'})],saladFixtures:saladFixtures.map(([food,expected])=>({food,expected,actual:saladComponent({food,station:'Salad Bar'})})),fixtures:fixtures.map(([food,expected])=>({food,expected,actual:isProteinDish(food)})),
     rows:data.map(r=>{
-      mode='protein';plan='conservative';const rec=recommendation(r),protein=!!rec;plan='estimate';const estimateRec=recommendation(r);plan='published';const publishedRec=recommendation(r);
-      mode='volume';category='cookedFruit';const cookedFruit=!!recommendation(r);
-      category='raw';const raw=!!recommendation(r);
-      mode='carbs';const carbs=!!recommendation(r);
+      const recFor=(mode,opts={})=>{const v=rankDecision(r,mode,opts);return v.excluded?null:v;};
+      const rec=recFor('protein',{plan:'conservative'}),protein=!!rec;
+      const estimateRec=recFor('protein',{plan:'estimate'}),publishedRec=recFor('protein',{plan:'published'});
+      const cookedFruit=!!recFor('volume',{volumeCategory:'cookedFruit'}),raw=!!recFor('volume',{volumeCategory:'raw'}),carbs=!!recFor('carbs');
       return {recipe:r.recipe_portion,food:r.food,hall:r.hall,meal:r.meal,station:r.station,
         serving:r.serving,grams:r.grams,protein,cookedFruit,raw,carbs,
         fryingWarning:fryingOilWarning(r),preparation:estimateRec?.preparation||null,
         confidence:rec?.confidence||null,cuttingTier:rec?.cuttingTier??null,
         planning:rec?{ratio:rec.ratio,estimateRatio:estimateRec?.ratio,publishedRatio:publishedRec?.ratio,extraCal:rec.proteinScenario?.extraCal||0,extraFat:rec.proteinScenario?.extraFat||0,assumption:rec.proteinScenario?.reason||null}:null,
-        quality:r.quality,flags:r.flags,proteinBlock:proteinRankBlock(r,0,'serving'),
+        quality:r.quality,flags:r.flags,proteinClassification:classifyProteinRecipe(r),proteinBlock:proteinRankBlock(r,0,'serving'),
         ingredientsAvailable:!!r.ingredients,reference:r.reference||null,
         published:{cal:'umdCal' in r?r.umdCal:r.cal,protein:'umdP' in r?r.umdP:r.p,
           carbs:'umdCarb' in r?r.umdCarb:r.carb,fat:'umdFat' in r?r.umdFat:r.fat},
         effective:{cal:r.cal,protein:r.p,carbs:r.carb,fat:r.fat}};
-    })};`);
+    })};
+}
 const {fixtures,rows,saladFixtures,grillFixtures,tunaFixtures,timeFixtures,fryingFixtures}=evaluate(snapshot);
 assert(fryingFixtures.every(x=>x.actual===x.expected),'Frying oil warning regression');
 assert(timeFixtures.every(x=>x.actual===x.expected),'Late breakfast regression');
@@ -54,6 +47,8 @@ assert(grillFixtures.every(x=>x.actual===x.expected)&&tunaFixtures.every(Boolean
 assert(saladFixtures.every(x=>x.actual===x.expected),'Salad filter regression: '+JSON.stringify(saladFixtures));
 assert(fixtures.every(x=>x.actual===x.expected),'Protein classifier regression: '+JSON.stringify(fixtures.filter(x=>x.actual!==x.expected)));
 assert(rows.length>0,'No rows evaluated');
+const reviewed=normalizeSnapshot(snapshot).find(r=>classifyProteinRecipe(r).source==='reviewed recipe');
+if(reviewed)assert(classifyProteinRecipe({...reviewed,ingredients:reviewed.ingredients+' changed'}).source!=='reviewed recipe','Changed recipe reused stale reviewed classification');
 const sourceIds=new Set(snapshot.labels.map(x=>x.recipe_portion));
 assert(rows.length<=snapshot.labels.length,'Unexpected increase in parsed placements');
 assert(new Set(rows.map(r=>r.recipe)).size===sourceIds.size,'Recipe coverage mismatch');
