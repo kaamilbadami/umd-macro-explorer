@@ -367,6 +367,11 @@ function normalizeSnapshot(snapshot){
     const raw=applyRawProduce(r);if(raw)return raw;
     // Manufacturer-matched base product, finished breading/cooking scenario (not verified).
     const recipe=(r.recipe_portion||'').split('*')[0], ing=r.ingredients||'';
+    // Selectable meat-only portion, not a correction to the mixed recipe.
+    if(recipe==='080464' && /^fajitas marinated chicken thigh$/i.test(r.food.trim()) && r.grams>0 && /chicken thigh boneless skinless/i.test(ing) && /green peppers/i.test(ing) && /onions/i.test(ing) && /olive blend shortening/i.test(ing)){
+      const scale=r.grams/100,cal=215*scale,p=24.76*scale,carb=0,fat=12.2*scale;
+      return {...r,cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,umdServing:r.serving,serving:r.serving+' (meat-only estimate)',reference:'Selected cooked boneless skinless chicken thigh only, excluding peppers and onions; generic cooked reference 179 kcal, 24.76 g protein, 8.2 g fat per 100 g meat plus assumed 4 g retained oil (+36 kcal) per 100 g meat for conservative tracking. Actual oil retention unknown; not a verified upper bound or mixed-recipe correction.',referenceUrl:'https://fdc.nal.usda.gov/',recipePlanningProxy:true};
+    }
     if(recipe==='100340' && /^vegan breaded chicken strips$/i.test(r.food.trim()) && r.grams>0 && r.p!==null && 100*r.p/r.grams>27 && /soy protein isolate/i.test(ing) && /vital wheat gluten/i.test(ing) && /panko/i.test(ing)){
       const scale=r.grams/(4*28.349523125);
       const cal=200*scale,p=22*scale,carb=19*scale,fat=4*scale;
