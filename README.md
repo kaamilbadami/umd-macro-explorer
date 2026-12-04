@@ -1,62 +1,48 @@
 # UMD Macro Explorer
 
-A lightweight Chrome extension and userscript for comparing published nutrition information across the University of Maryland's three dining halls. Built to make daily meal planning easier.
+An automated nutrition analytics and meal-planning web application for the University of Maryland's three dining halls.
+
+**[Open Macro Explorer](https://kaamilbadami.github.io/umd-macro-explorer/)** — no extension, userscript or installation required.
 
 ## Project overview
 
-Dining hall nutrition information can be difficult to compare across locations, serving sizes, and menus. Macro Explorer turns published menu data into a filterable decision-support tool, with explicit checks for missing or implausible values.
+Dining hall nutrition information can be difficult to compare across locations, serving sizes and menus. Macro Explorer transforms published menu data into a filterable decision-support tool, with checks for missing or implausible values.
 
-The project emphasizes data quality, transparent assumptions, practical ranking criteria, and actionable comparisons rather than treating every published number as accurate. My role focuses on defining the problem, setting analytical requirements, evaluating results, and directing AI-assisted implementation.
+The project emphasizes data quality, transparent assumptions, practical ranking criteria and actionable comparisons. My role focuses on defining the problem, setting analytical requirements, evaluating results and directing AI-assisted implementation.
 
 ## Features
 
-- Compare South Campus, Yahentamitsi and 251 North menus.
-- Filter by meal, station, food name and macronutrients.
-- Rank foods by protein efficiency, calorie density or heuristic carbohydrate satiety.
-- Group identical food entries while preserving their locations and serving sizes.
-- Flag suspicious nutrition values and clearly label selected USDA reference estimates.
-- Save exclusions and display preferences locally; export visible results to CSV.
+- Compare South Campus, Yahentamitsi and 251 North menus, including available upcoming dates.
+- Identify lean protein options, high-volume foods and satiating carbohydrate options using nutritional and ingredient-based heuristics.
+- Flag suspicious nutrition values and label selected reference estimates.
+- Automatically audit menu placements and generate a review queue for unresolved protein records.
+- Use a browser-based interface without installing software.
 
-## Installation
+## Architecture and automation
 
-### Tampermonkey (recommended during active development)
+- **Data collection:** Python scripts collect published UMD Dining nutrition and ingredient information, maintain `nutrition-cache.json` and publish current and future menu snapshots.
+- **Analysis:** JavaScript ranking, validation and classification logic in `docs/explorer.js`; menu audits and protein review queue generation in `scripts/`.
+- **Automation:** GitHub Actions schedules nutrition refreshes twice hourly, audits menu placements and retains review artifacts. Refreshes are time-bounded; scheduling does not guarantee that every record is complete or that a run starts exactly on time.
+- **Delivery:** GitHub Pages serves the static web application from `docs/`. The deployment workflow checks public application assets against the main branch and redeploys when needed.
 
-1. Install [Tampermonkey](https://www.tampermonkey.net/).
-2. Disable any installed Macro Explorer Chrome extension to avoid conflicts.
-3. [Install the userscript](https://raw.githubusercontent.com/kaamilbadami/umd-macro-explorer/main/umd-macro-explorer.user.js) and refresh Marrow. Enable userscript execution in Chrome if prompted.
+## Repository structure
 
-Tampermonkey checks GitHub for newer userscript versions automatically. You can also check for updates manually from its dashboard. Preferences are stored separately from the Chrome extension.
-
-### Unpacked Chrome extension
-
-Requires Chrome and Git. Clone this repository:
-
-```bash
-git clone https://github.com/kaamilbadami/umd-macro-explorer.git
-```
-
-Open `chrome://extensions`, enable Developer mode, select **Load unpacked**, and choose the cloned folder containing `manifest.json`. Visit [Marrow UMD Dining](https://marrowhealthapp.com/campus/umd/south-campus) and click **Open Macro Explorer**.
-
-## Updates
-
-Userscript releases must increment `@version` and synchronize the userscript body with `content.js` (replace Chrome storage calls with `GM.getValue` / `GM.setValue`). Both distributions use the same core logic. Automatic Chrome Web Store publishing is separate and remains disabled during development.
-
-For the unpacked extension, on Windows, double-click `update.bat` in the cloned folder, or run `git pull --ff-only` from that folder. Reload the extension on `chrome://extensions` and refresh Marrow. Keep the same installed folder to preserve preferences.
-
-## Architecture and privacy
-
-Manifest V3 content script; plain JavaScript, DOM parsing, a Shadow DOM interface and isolated local preference storage (Chrome storage or Tampermonkey GM storage). The script retrieves the three public menus on demand from the same origin and processes results in the browser. No backend, telemetry, remote code, browsing history or clipboard permissions. Site matching is restricted to UMD Marrow pages.
+| Path | Purpose |
+| --- | --- |
+| `docs/index.html`, `docs/explorer.js` | Standalone web application |
+| `docs/data.json`, `docs/future.json` | Published menu snapshots |
+| `scripts/` | Collection, validation, auditing and review tooling |
+| `nutrition-cache.json` | Persistent nutrition cache |
+| `.github/workflows/` | Scheduled collection, audits and deployment |
 
 ## Data and limitations
 
-Marrow republishes UMD Dining's nutrition information. Coverage may be incomplete; parsed placements and advertised item counts can differ. Nutrition validation and satiety rankings are heuristics, not independent recipe verification. Reference estimates are labeled and published values are preserved in CSV. Stations with the same name share exclusions across halls. Version 1.0 was observed running in Chrome; version 1.1 still needs live browser testing.
+The primary application uses published [UMD Dining nutrition information](https://nutrition.umd.edu/). Menu coverage and ingredient information may be incomplete. Nutrition corrections, reference estimates, and food rankings are analytical heuristics, not independent recipe or laboratory verification. Unknown portion weights and unresolved records remain sources of uncertainty. The application is not an allergen safety tool.
 
-This independent student project is not affiliated with UMD or Marrow. Developed with AI assistance.
+This independent student project is not affiliated with UMD. Developed with AI assistance.
 
-## Version 1.1.0
+## Legacy browser distributions
 
-Introduces duplicate grouping, per-hall coverage counts, single-portion anomaly checks and narrower potato-side validation.
+The repository retains an earlier Manifest V3 Chrome extension (`manifest.json`, `content.js`), Tampermonkey userscript (`umd-macro-explorer.user.js`) and Windows update helper (`update.bat`). These originally operated on Marrow UMD Dining pages and are separate from the current standalone web application. They are not required to use Macro Explorer and should not be assumed to have feature parity with the web app. Current browser compatibility has not been verified.
 
-## Version 1.2.0
-
-Combines meal labels by hall and station, replaces station buttons with a dropdown, and adds parser coverage diagnostics. Live browser validation pending. Version 1.1.0 was subsequently observed running in Chrome.
+The Chrome packaging workflow and extension-specific privacy policy are retained for historical compatibility. No new extension release or publication is implied by updates to the web application.
