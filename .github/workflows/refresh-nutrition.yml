@@ -41,6 +41,13 @@ jobs:
             args+=(--bootstrap)
           fi
           python scripts/refresh_nutrition.py "${args[@]}"
+      - uses: actions/setup-node@v4
+        if: always()
+        with:
+          node-version: '22'
+      - name: Audit every menu placement
+        if: always()
+        run: node scripts/audit_menu.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -49,6 +56,7 @@ jobs:
             nutrition-cache.json
             docs/data.json
             docs/future.json
+            audit-output/menu-audit.json
           retention-days: 7
 
 # Revalidate future menu dropdown parsing.
