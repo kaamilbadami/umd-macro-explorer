@@ -1,0 +1,80 @@
+name: Deploy and verify Macro Explorer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'scripts/audit-menu.cjs'
+      - '.github/workflows/deploy-pages.yml'
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: macro-explorer-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check current public assets against main
+        id: check
+        shell: bash
+        run: |
+          set -eu
+          base="https://kaamilbadami.github.io/umd-macro-explorer"
+          stale=false
+          for file in index.html explorer.js; do
+            if ! curl -fsSL --max-time 20 "$base/$file?verify=$(date +%s)" -o "/tmp/live-$file" || ! cmp -s "docs/$file" "/tmp/live-$file"; then
+              stale=true
+            fi
+          done
+          echo "stale=$stale" >> "$GITHUB_OUTPUT"
+      - name: Validate ranking logic
+        if: steps.check.outputs.stale == 'true'
+        run: |
+          node --check docs/explorer.js
+          node scripts/audit-menu.cjs /tmp/menu-audit.json
+      - uses: actions/configure-pages@v5
+        if: steps.check.outputs.stale == 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.check.outputs.stale == 'true'
+        with:
+          path: docs
+      - uses: actions/deploy-pages@v4
+        id: deployment
+        if: steps.check.outputs.stale == 'true'
+      - name: Verify live deployment byte-for-byte
+        if: steps.check.outputs.stale == 'true'
+        shell: bash
+        run: |
+          set -eu
+          base="https://kaamilbadami.github.io/umd-macro-explorer"
+          for attempt in {1..12}; do
+            ok=true
+            for file in index.html explorer.js; do
+              if ! curl -fsSL --max-time 15 "$base/$file?verify=$(date +%s)" -o "/tmp/live-$file" || ! cmp -s "docs/$file" "/tmp/live-$file"; then
+                ok=false
+              fi
+            done
+            if [ "$ok" = true ]; then
+              echo "Live assets match the deployed source."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Public app assets do not match the deployed source."
+          exit 1
