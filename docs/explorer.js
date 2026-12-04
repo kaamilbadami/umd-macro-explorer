@@ -24,6 +24,7 @@ const rawProduce=[
 ['brussels sprouts','brussels? sprouts',43,3.38,8.95,.3],['mung bean sprouts','bean sprouts',30,3.04,5.94,.18],
 ['green beans','green beans|string beans',31,1.83,6.97,.22]
 ];
+function normalizedFoodName(food){return food.trim().toLowerCase().replace(/\bpotaoes\b/g,'potatoes').replace(/\bcaulifower\b/g,'cauliflower').replace(/\s+/g,' ');}
 function rawProduceMatch(food){
   const n=food.trim().toLowerCase().replace(/^(?:(?:fresh|raw|sliced|diced|whole|cut|chopped|shredded|julienne)\s+)+/,'').replace(/\s+(?:diced|sliced|wedges|chopped)$/,'');
   return rawProduce.find(x=>new RegExp('^(?:'+x[1]+')$','i').test(n));
@@ -44,7 +45,7 @@ function applyRawProduce(r){
 
 // Oil allowance is a tracking scenario, not a measured recipe correction or upper bound.
 function volumeOilScreen(r) {
-  const n=r.food.toLowerCase(), ing=(r.ingredients||'').toLowerCase();
+  const n=normalizedFoodName(r.food), ing=(r.ingredients||'').toLowerCase();
   const cooked=/roast|grill|saut[eé]|stir[- ]?fry|blister|brais|bak[e]|wilt|brown butter|steam/.test(n);
   const addedFat=/\b(?:oil|butter|ghee|shortening|margarine)\b/.test(ing)||/\b(?:butter|buttered|ghee|oil)\b/.test(n);
   if(!r.grams||!Number.isFinite(r.fat)||!Number.isFinite(r.cal))return null;
@@ -142,7 +143,7 @@ function isProteinDish(food){
   if(/\b(?:green beans?|string beans?|bean sprouts)\b/.test(n)&&!/\b(?:chicken|beef|pork|turkey|tofu|fish|shrimp|salmon)\b/.test(n))return false;
   if(/\b(?:dressing|mayonnaise|aioli|mustard|vinegar|syrup|seasoning|topping|gravy)\s*$/.test(n))return false;
   // Recognize mixed meals and regional aliases without promoting plain cheese toppings or bread.
-  const main=/\b(?:chicken|pollo|turkey|beef|pork|lamb|duck|veal|bison|ham|bacon|brisket|salmon|cod|tilapia|catfish|swai|haddock|pollock|trout|flounder|halibut|mahi|fish|tuna|shrimp|prawns?|scallops?|crab|tofu|tempeh|seitan|eggs?|frittata|omelettes?|omelets?|edamame|beans?|lentils?|chickpeas?|garbanzo|pigeon peas|paneer|dal|daal|dahl|chana|rajma|keema|kofta|kebab|kabob|burger|cheeseburger|hamburger|hot dog|meatballs?|meatloaf|sausage|bratwurst|chorizo|barbacoa|carnitas|al pastor|taco meat|fajitas?|enchiladas?|gyros?|shawarma|cottage cheese|greek yogurt|skyr|french dip|cuban sandwich|grilled cheese|vegan club sandwich|bolognese)\b/.test(n);
+  const main=/\b(?:chicken|pollo|turkey|beef|pork|lamb|duck|veal|bison|ham|bacon|brisket|salmon|cod|tilapia|catfish|swai|haddock|pollock|trout|flounder|halibut|mahi|fish|tuna|shrimp|prawns?|scallops?|crab|tofu|tempeh|seitan|eggs?|frittata|omelettes?|omelets?|edamame|beans?|lentils?|chickpeas?|garbanzo|pigeon peas|paneer|dal|daal|dahl|chana|rajma|keema|kofta|kebab|kabob|burger|cheeseburger|hamburger|hot dog|meatballs?|meatloaf|sausage|bratwurst|chorizo|barbacoa|carnitas|al pastor|taco meat|fajitas?|enchiladas?|gyros?|shawarma|cottage cheese|greek yogurt|plain yogurt|yogurt plain|skyr|french dip|cuban sandwich|grilled cheese|vegan club sandwich|bolognese)\b/.test(n);
   if(!main)return false;
   if(/\bsauce\s*$/.test(n)&&!/^(?:(?:grilled|roasted|baked|seared|broiled|fried|steamed|blackened|wild|fresh)\s+)*(?:tilapia|salmon|cod|catfish|swai|haddock|pollock|trout|flounder|halibut|fish|chicken|turkey|beef|pork|shrimp|tofu)\b/.test(n)&&!/\b(?:with|in)\b/.test(n))return false;
   return true;
@@ -337,22 +338,22 @@ function normalizeSnapshot(snapshot){
 
   function volumeGroup(n){
     if(/\b(?:vinaigrette|dressing|vinegar|mayonnaise|aioli|mustard|syrup)\b/i.test(n))return null;
-    if(isFruit(n))return 'fruit';
-    if(/\b(sauce|dressing|gravy|aioli|mayonnaise|mustard|vinegar|oil|syrup|seasoning|topping|pickles?|pickled|jalapenos?|banana peppers|herbs?|basil|cilantro|ginger|garlic|scallions|green onions)\b/.test(n) && !/^(garlic roasted|garlic ginger)/.test(n))return null;
+    if(isFruit(n)||/^mixed fruit(?: with mint)?$/.test(n))return 'fruit';
+    if(/\b(sauce|dressing|gravy|aioli|mayonnaise|mustard|vinegar|oil|syrup|seasoning|topping|pickles?|pickled|jalapenos?|banana peppers|herbs?|basil|cilantro|ginger|garlic|scallions|green onions)\b/.test(n) && !/\b(?:roasted|steamed|grilled|baked|saut[eé]ed|braised|cooked|stir[- ]?fry)\b/.test(n))return null;
     if(/\b(?:soup|broth|smoothie|juice|milk|yogurt|cheese|mozzarella|feta|bread|rice|pasta|penne|noodles?|risotto|cookie|cake|ice cream|sorbet|meat|chicken|beef|shrimp|turkey|fish|eggs?|tofu|potato(?:es)?|quinoa|polenta|farro|barley|tempura|chickpeas?|lentils?|black beans?|kidney beans?|white beans?|red beans?|edamame|garbanzo)\b/.test(n))return null;
     
-    if(!/broccoli|carrot|squash|zucchini|cabbage|lettuce|romaine|spinach|kale|pepper|mushroom|cucumber|tomato|salad|green bean|cauliflower|sprout|celery|beet|brussel|peas|onion|artichoke|turnip|parsnip/.test(n))return null;
-    if(/roast|steam|boil|grill|saut[eé]|stir fry|blister|cooked|brown butter|braised|baked|wilted|hash/.test(n))return 'cooked';
+    if(!/broccoli|carrot|squash|zucchini|cabbage|lettuce|romaine|spinach|kale|pepper|mushroom|cucumber|tomato|salad|green bean|cauliflower|sprout|celery|beet|brussel|peas|onion|artichoke|turnip|parsnip|bok choy|okra|eggplant|vegetable|asparagus|collard|fennel|arugula/.test(n))return null;
+    if(/roast|steam|boil|grill|saut[eé]|stir[- ]?fry|blister|cooked|brown butter|braised|baked|wilted|hash/.test(n)||/^(?:spiced squash & zucchini|tomatoes and okra|filipino mushroom adobo|bok choy and peppers)$/.test(n))return 'cooked';
     if(/^(sliced red onion|diced onion|chopped onion|sliced mushroom|bean sprouts)$/.test(n))return null;
     return 'raw';
   }
   function volumeOrder(a,b){return a.density-b.density;}
   function rankDecision(r,mode,{minimum=0,plan='conservative',volumeCategory='cookedFruit'}={}){
     if((r.severity===2&&!r.reference) || (mode==='protein'?r.p===null:[r.p,r.carb,r.fat].some(v=>v===null))||r.cal<=0)return {excluded:"Unusable nutrition or severe quality flag"};
-    const n=r.food.toLowerCase(), density=r.grams?100*r.cal/r.grams:null;
+    const n=normalizedFoodName(r.food), density=r.grams?100*r.cal/r.grams:null;
     const penalty=r.severity===1&&!r.reference?15:0;
     const condiment=/sauce|dressing|gravy|aioli|mayonnaise|mustard|vinegar|oil|syrup|butter$|seasoning|topping|pickle|chopped (garlic|ginger|basil|cilantro|green onions)|jalapeno/;
-    if(mode==='carbs' && condiment.test(n) && !/chicken|fish|shrimp|potato|rice|lentil|beans/.test(n))return {excluded:"Condiment or topping name"};
+    if(mode==='carbs' && condiment.test(n) && !/chicken|fish|shrimp|potato|rice|lentil|beans?|quinoa|barley|farro|peas|chickpea|arroz|grits/.test(n))return {excluded:"Condiment or topping name"};
     if(mode==='protein'){
       if(!Number.isFinite(r.ratio)||!Number.isFinite(r.cal)||r.cal<=0||!Number.isFinite(r.p)||r.p<=0)return {excluded:"Missing or unusable protein/calories"};
       const block=proteinRankBlock(r,minimum,'serving');if(block)return {excluded:block};
@@ -386,12 +387,12 @@ function normalizeSnapshot(snapshot){
       if(/banana peppers?|cookie|cake|brownie|pie\b|donut|doughnut|pastry|wrap|burger|sandwich|panini|flatbread|pizza|chowder|soup|ice cream|sorbet|smoothie|crusted|breaded|cinnamon tortillas|tortilla (?:chips?|strips)/.test(n))return {excluded:"Excluded dish type"};
       if((!isFruit(n)&&density!==null&&100*r.carb/r.grams<8)||r.carb<=0||4*r.carb/effectiveCal<0.35||/\b(?:sauce|dressing|gravy|aioli|mayonnaise|mustard|vinegar|oil|syrup|seasoning|topping|pickle)\s*$/.test(n))return {excluded:"Insufficient carbohydrate density/share or condiment"};
       let baseline=0,category='';
-      if(/lentil|chickpea|garbanzo|black bean|red bean|anasazi|kidney bean|white bean|pigeon peas|\b(?:dal|daal|dahl|chana|rajma)\b/.test(n)){baseline=1;category='legume';}
+      if(!/\b(?:noodles?|pasta|macaroni|rice|arroz)\b/.test(n)&&/lentil|chickpea|garbanzo|black bean|red bean|anasazi|kidney bean|white bean|pigeon peas|baked beans?|charro beans?|borracho beans?|frijoles|jacob trout beans?|pinto beans?|navy beans?|lima beans?|butter beans?|black[- ]eyed peas|split peas|great northern beans?|southwestern bean hash|\b(?:dal|daal|dahl|chana|rajma)\b|^(?:green )?peas(?: and (?:caramelized red|pearl) onions)?$/.test(n)){baseline=1;category='legume';}
       else if(/potato|yam/.test(n)&&!/roll|bread|chip|fries|biscuit/.test(n)){baseline=.95;category='potato';}
       else if(/oatmeal|oats|barley|farro/.test(n)){baseline=.85;category='whole grain';}
       else if(isFruit(n)){baseline=.8;category='fruit';}
-      else if(/brown rice|quinoa|whole wheat/.test(n)){baseline=.7;category='whole grain';}
-      else if(/rice|pasta|noodle|bread|bagel|tortilla|plantain|corn|polenta/.test(n)){baseline=.45;category='starch';}
+      else if(/brown rice|quinoa|whole wheat|\b(?:bulgur|buckwheat|millet|kasha)\b/.test(n)){baseline=.7;category='whole grain';}
+      else if(/rice|pasta|noodle|bread|bagel|tortilla|plantain|corn|polenta|\b(?:arroz|grits|cous\s?cous|macaroni|risotto|penne|linguine|rotini|lo mein|manicotti)\b/.test(n)){baseline=.45;category='starch';}
       else return {excluded:"Unrecognized carbohydrate category"};
       if(/fried|fries|chip|crispy/.test(n))baseline*=.55;
       return {score:40*baseline+30*(effectiveDensity===null?.35:clamp(1-effectiveDensity/350))+15*clamp(effectiveRatio/10)+15*clamp(1-9*effectiveFat/effectiveCal)-(oil?0:penalty),ratio:effectiveRatio,oilScenario:oil,reason:`${category}; ${effectiveDensity===null?'weight unknown':effectiveDensity.toFixed(0)+' kcal/100 g'}; ${(100*9*effectiveFat/effectiveCal).toFixed(0)}% of planning calories from fat; ${effectiveRatio.toFixed(1)} g protein/100 kcal; fiber not available${oil?' • '+oil.reason:''}`};
