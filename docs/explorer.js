@@ -155,15 +155,20 @@ function foodDensityWarnings(food, ingredients, grams, cal, fat) {
 function isProteinDish(food){
   if(/^(?:chopped turkey bacon|turkey bacon chopped)$/i.test(food.trim()))return false;
   const n=food.trim().toLowerCase().replace(/\s+/g,' ');
+  // Exclude vegetable-first sides with meat used as flavoring, not meat-first entrees.
+  if(/^(?:(?:braised|roasted|steamed|sauteed|sautéed|southern|smothered|fresh|cooked) )*(?:collard greens?|mustard greens?|turnip greens?|kale|cabbage|green beans?|string beans?|spinach|brussels sprouts|broccoli) (?:with|w\/|and) (?:smoked |chopped |diced |crumbled )?(?:turkey|ham|bacon|pork)(?:\b|$)/.test(n))return false;
+  if(/\bdip(?:\s*\([^)]*\))?$/.test(n)&&! /\bfrench dip\b/.test(n))return false;
   // Standalone bread, condiments and small topping portions are not protein dishes.
-  if(/\b(?:burger buns?|hamburger rolls?|hot dog (?:buns?|rolls?)|tortilla chips?|fish sauce|oyster sauce|au jus|stock|broth)\b/.test(n))return false;
+  if(/\b(?:burger buns?|hamburger rolls?|hot dog (?:buns?|rolls?)|tortilla chips?|au jus|stock|broth)\b/.test(n))return false;
   if(/^(?:(?:sliced|diced|chopped|shredded|crumbled)\s+(?:deli\s+)?(?:turkey|ham|bacon|salami|pepperoni)|(?:turkey|ham|bacon|salami|pepperoni)\s+(?:sliced|diced|chopped|shredded|crumbled|bits))$/i.test(n))return false;
   if(/\b(?:green beans?|string beans?|bean sprouts)\b/.test(n)&&!/\b(?:chicken|beef|pork|turkey|tofu|fish|shrimp|salmon)\b/.test(n))return false;
   if(/\b(?:dressing|mayonnaise|aioli|mustard|vinegar|syrup|seasoning|topping|gravy)\s*$/.test(n))return false;
   // Recognize mixed meals and regional aliases without promoting plain cheese toppings or bread.
-  const main=/\b(?:chicken|pollo|turkey|beef|pork|lamb|duck|veal|bison|ham|bacon|brisket|salmon|cod|tilapia|catfish|swai|haddock|pollock|trout|flounder|halibut|mahi|fish|tuna|shrimp|prawns?|scallops?|crab|tofu|tempeh|seitan|eggs?|frittata|omelettes?|omelets?|edamame|beans?|lentils?|chickpeas?|garbanzo|pigeon peas|paneer|dal|daal|dahl|chana|rajma|keema|kofta|kebab|kabob|burger|cheeseburger|hamburger|hot dog|meatballs?|meatloaf|sausage|bratwurst|chorizo|barbacoa|carnitas|al pastor|taco meat|fajitas?|enchiladas?|gyros?|shawarma|cottage cheese|greek yogurt|plain yogurt|yogurt plain|skyr|french dip|cuban sandwich|grilled cheese|vegan club sandwich|bolognese)\b/.test(n);
+  const main=/\b(?:chicken|pollo|turkey|beef|pork|lamb|duck|veal|bison|ham|bacon|brisket|salmon|cod|tilapia|catfish|swai|haddock|pollock|trout|flounder|halibut|mahi|fish|tuna|shrimp|prawns?|scallops?|clams?|crab|tofu|tempeh|seitan|eggs?|frittatas?|fritattas?|omelettes?|omelets?|edamame|beans?|lentils?|chickpeas?|garbanzo|pigeon peas|paneer|dal|daal|dahl|chana|rajma|keema|kofta|kebab|kabob|burger|cheeseburger|hamburger|hot dog|meatballs?|salisbury steak|steak|meatloaf|sausage|bratwurst|chorizo|barbacoa|carnitas|al pastor|taco meat|fajitas?|enchiladas?|gyros?|shawarma|cottage cheese|yogurt|skyr|french dip|cuban sandwich|grilled cheese|vegan club sandwich|bolognese)\b/.test(n);
   if(!main)return false;
-  if(/\bsauce\s*$/.test(n)&&!/^(?:(?:grilled|roasted|baked|seared|broiled|fried|steamed|blackened|wild|fresh)\s+)*(?:tilapia|salmon|cod|catfish|swai|haddock|pollock|trout|flounder|halibut|fish|chicken|turkey|beef|pork|shrimp|tofu)\b/.test(n)&&!/\b(?:with|in)\b/.test(n))return false;
+  if(/^(?:fish|oyster) sauce(?:\s*\([^)]*\))?$/.test(n))return false;
+  if(/\byogurt\b/.test(n)&&/\b(?:smoothie|sauce|dressing|dip|parfait)\b/.test(n)&&! /\b(?:chicken|turkey|beef|pork|fish|lentils?|tofu|chickpeas?)\b/.test(n))return false;
+  if(/\bsauce\s*$/.test(n)&&! /\b(?:no|without) sauce$/.test(n)&&!/^(?:(?:grilled|roasted|baked|seared|broiled|fried|steamed|blackened|wild|fresh)\s+)*(?:tilapia|salmon|cod|catfish|swai|haddock|pollock|trout|flounder|halibut|fish|chicken|turkey|beef|pork|shrimp|tofu)\b/.test(n)&&!/\b(?:with|in)\b/.test(n))return false;
   return true;
 }
 // Screen uncertain protein values without inventing a lower gram estimate.
@@ -203,6 +208,7 @@ function saladComponent(r){
 function proteinRankBlock(r,minimum,basis){
   if(/^(?:(?:scrambled|plain|cooked|liquid|pasteurized) )*egg whites?(?: scrambled)?$/i.test(r.food.trim().replace(/\s+/g,' ')))return 'Excluded by preference';
   if(!isProteinDish(r.food))return 'Not a recognized protein dish';
+  if(/\bpollock\b/i.test(r.food)&&r.ingredientsChecked&&r.ingredients&&!/\b(?:pollock|fish|surimi)\b/i.test(r.ingredients))return 'Named fish missing from ingredient label; verify recipe';
   if(!Number.isFinite(r.cal)||r.cal<=0||!Number.isFinite(r.p)||r.p<=0||!Number.isFinite(r.ratio))return 'Missing or unusable calories/protein';
   if(!r.reference&&(r.severity===2||r.severity&&/high protein|protein density|protein efficiency|missing|calorie\/macro discrepancy/i.test(r.flags||'')))return 'Nutrition needs verification';
   if(basis==='100g'&&!r.grams)return 'Serving weight unknown; switch to per serving';
