@@ -402,6 +402,7 @@ function normalizeSnapshot(snapshot){
       return {density:conservative, fatDensity:100*r.fat/r.grams+(oil?.extraFat||0), score:-conservative, oilScenario:oil, reason:oil?oil.reason:`${group}; ${density.toFixed(1)} kcal/100 g; ${(100*r.fat/r.grams).toFixed(1)} g fat/100 g`};
     }
     if(mode==='carbs'){
+      if(/^salad bar$/i.test((r.station||'').trim())&&!isFruit(n)&&!/^mixed fruit(?: with mint)?$/.test(n))return {excluded:'Non-fruit Salad Bar item excluded by preference'};
       // Prepared potato sides may use the existing explicitly assumed oil allowance.
       const potatoSide=/\b(?:potatoes?|yams?)\b/.test(n)&&/roast|bak[e]|grill|saut[eé]|steam|boil/.test(n)&&!/\b(?:salad|soup|bread|roll|chips?|fries|chicken|beef|pork|fish|turkey|casserole)\b/.test(n);
       const legumeSide=/\b(?:baked beans?|lentils?|chickpeas?|garbanzo beans?|kidney beans?|white beans?|red beans?|black beans?|pigeon peas|charro beans?|borracho beans?|frijoles)\b/.test(n)&&!/\b(?:soup|pie|cake|burger|pasta|noodles?|rice|arroz|wrap|chicken|beef|pork|fish|turkey)\b/.test(n);
