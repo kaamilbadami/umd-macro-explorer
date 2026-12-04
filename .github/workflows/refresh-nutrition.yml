@@ -57,6 +57,7 @@ jobs:
             docs/data.json
             docs/future.json
             audit-output/menu-audit.json
+            audit-output/protein-review-queue.json
           retention-days: 7
 
 # Revalidate future menu dropdown parsing.
