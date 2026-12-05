@@ -79,10 +79,14 @@ function groupFoods(rows) {
   const groups = new Map();
   for (const r of rows) {
     const o = r.original || r;
-    const key = JSON.stringify([r.recipe_portion,r.food.trim().toLowerCase(),r.serving.toLowerCase(),r.grams,o.cal,o.p,o.carb,o.fat,o.umdCal,o.umdP,o.umdCarb,o.umdFat,r.reference,r.severity,r.flags,r.tags,r.ingredients,r.ingredientsChecked,r.proteinScenario?.reason,r.preparation?.reason]);
-    const loc = {hall:r.hall,meal:r.meal,station:r.station};
-    if (!groups.has(key)) groups.set(key,{...r,locations:[]});
-    const g=groups.get(key);
+    const normalized=r.displayBasis==='100kcal'||r.displayBasis==='100g';
+    // Only merge same base recipe and ingredients with essentially equivalent normalized nutrition.
+    const key = normalized?JSON.stringify([(r.recipe_portion||'').split('*')[0],r.food.trim().toLowerCase(),r.displayBasis,r.reference,r.severity,r.flags,r.tags,r.ingredients,r.ingredientsChecked,r.proteinScenario?.reason,r.preparation?.reason]):JSON.stringify([r.recipe_portion,r.food.trim().toLowerCase(),r.serving.toLowerCase(),r.grams,o.cal,o.p,o.carb,o.fat,o.umdCal,o.umdP,o.umdCarb,o.umdFat,r.reference,r.severity,r.flags,r.tags,r.ingredients,r.ingredientsChecked,r.proteinScenario?.reason,r.preparation?.reason]);
+    let groupKey=key;
+    if(normalized){let i=0;while(groups.has(groupKey)&&!['cal','p','carb','fat'].every(k=>r[k]==null?groups.get(groupKey)[k]==null:Number.isFinite(groups.get(groupKey)[k])&&Math.abs(r[k]-groups.get(groupKey)[k])<=0.25)){groupKey=key+'#'+(++i);}}
+    const loc = {hall:r.hall,meal:r.meal,station:r.station,serving:r.serving,recipe_portion:r.recipe_portion};
+    if (!groups.has(groupKey)) groups.set(groupKey,{...r,locations:[]});
+    const g=groups.get(groupKey);
     if (!g.locations.some(x=>x.hall===loc.hall&&x.meal===loc.meal&&x.station===loc.station)) g.locations.push(loc);
   }
   return [...groups.values()];
@@ -934,7 +938,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     persist();
     exclusionUI();
     const scoped=hallRows().filter(r=>mealMatches(r)&&(!$('station').value||r.station===$('station').value));
-    const hiddenReason=r=>excludedFoods.has(foodKey(r))?'Food excluded in preferences':excludedStations.has(r.station)?'Station excluded in preferences: '+r.station:hideGrillComponents&&grillComponent(r,grillIds)?'Mongolian Grill / build-your-own component':hideSaladTuna&&saladTuna(r)?'Salad Bar tuna excluded in preferences':hideSaladComponents&&saladComponent(r)&&!(mode==='volume'&&$('volumeCategory').value==='raw')?'Raw salad component or topping': '';
+    const hiddenReason=r=>mode==='protein'&&/^salad bar$/i.test(r.station.trim())?'Salad Bar excluded from protein recommendations':mode==='carbs'&&/^salad bar$/i.test(r.station.trim())&&!isFruit(normalizedFoodName(r.food))?'Salad Bar excluded from carb recommendations':excludedFoods.has(foodKey(r))?'Food excluded in preferences':excludedStations.has(r.station)?'Station excluded in preferences: '+r.station:hideGrillComponents&&grillComponent(r,grillIds)?'Mongolian Grill / build-your-own component':hideSaladTuna&&saladTuna(r)?'Salad Bar tuna excluded in preferences':hideSaladComponents&&saladComponent(r)&&!(mode==='volume'&&$('volumeCategory').value==='raw')?'Raw salad component or topping': '';
     const selected=scoped.filter(r=>!hiddenReason(r));
     const notice=$('incompleteProtein');
     notice.replaceChildren();
