@@ -400,8 +400,8 @@ function normalizeSnapshot(snapshot){
     const recipe=(r.recipe_portion||'').split('*')[0], ing=r.ingredients||'';
     // Single-ingredient produce: use generic composition rather than rounding away trace fat.
     if(recipe==='150940'&&/^green peas$/i.test(r.food.trim())&&/^green peas\s*\(peas\)\s*$/i.test(ing.trim())&&r.grams>0){
-      const [cal,p,carb,fat]=[78,5.15,14.26,.27].map(v=>v*r.grams/100);
-      return {...r,cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'USDA reference — frozen green peas, cooked, drained, without added fat; actual fresh/frozen source unverified.',referenceUrl:'https://fdc.nal.usda.gov/food-details/170017/nutrients'};
+      const [cal,p,carb,fat]=[105,5.15,14.26,3.27].map(v=>v*r.grams/100);
+      return {...r,cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Planning estimate: USDA plain cooked peas (78 kcal, 5.15 g protein, 14.26 g carbs, 0.27 g fat per 100 g) plus 3 g oil per 100 g peas. User observed glossy peas at Yahentamitsi; oil is not confirmed and gloss may be water.',referenceUrl:'https://fdc.nal.usda.gov/food-details/170017/nutrients',recipePlanningProxy:true};
     }
     if(recipe==='080447'&&/brown sugar bourbon chicken legs/i.test(r.food)&&/brown sugar bourbon seasoning/i.test(ing)&&r.carb===0&&/^1\s*(?:ea|each)$/i.test(r.serving.trim())){
       const carb=2,cal=r.cal+8;
