@@ -437,6 +437,17 @@ function normalizeSnapshot(snapshot){
       const [cal,p,carb,fat]=[.65*254+.35*35,.65*26+.35*1,.35*7,.65*17+.35*.2].map(v=>v*r.grams/100);
       return {...r,cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Conditional planning estimate: 65% cooked ground beef (generic 80/20 proxy), 35% tomato and vegetable mixture. Actual beef fraction and fat content unknown; UMD label may be correct if heavily diluted. Beef provides heme iron; amount not verified.',referenceUrl:'https://fdc.nal.usda.gov/',recipePlanningProxy:true};
     }
+    // Conditional preparation scenarios, not verified replacements for plausible published labels.
+    const fishPlanningModels=[
+      {id:'904818',name:/^masala baked fish$/i,requires:[/swai/i,/shortening/i],parts:[[.85,109,22,0,2.3],[.10,900,0,0,100],[.05,35,1,7,.2]],note:'85% baked swai, 10% retained oil, 5% vegetable seasoning; actual oil retention unknown'},
+      {id:'090237',name:/^shrimp pad thai noodl(?:r|e|es)$/i,requires:[/shrimp/i,/canola oil/i,/pad thai noodles/i],parts:[[1,147,6.8,15.1,6.8]],note:'Generic seafood pad Thai comparison, not measured UMD recipe; actual oil and noodle proportions unknown'}
+    ];
+    const fishModel=fishPlanningModels.find(x=>x.id===(r.recipe_portion||'').split('*')[0]&&x.name.test(r.food.trim())&&x.requires.every(re=>re.test(r.ingredients||'')));
+    if(fishModel&&r.grams>0&&r.fat*100/r.grams>15){
+      const totals=[0,0,0,0];for(const [weight,...nutrients] of fishModel.parts)nutrients.forEach((v,i)=>totals[i]+=weight*v);
+      const [cal,p,carb,fat]=totals.map(v=>v*r.grams/100);
+      return {...r,cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Conditional planning estimate: '+fishModel.note+'. Published values remain possible if heavily oiled; do not treat this as verified nutrition.',referenceUrl:'https://fdc.nal.usda.gov/',recipePlanningProxy:true};
+    }
     const recipes=[
       {id:'090490',name:/^asian chili garlic shrimp$/i,requires:[/shrimp/i,/sesame seed oil/i,/canola oil/i],parts:[[.85,99,24,0.2,0.3],[.08,900,0,0,100],[.07,100,2,23,0]],note:'85% cooked shrimp, 8% retained oil, 7% sweet chili sauce proxy'},
       {id:'150088',name:/^spicy garlic edamame$/i,requires:[/edamame/i,/sesame seed oil/i],parts:[[.90,121,11.9,8.9,5.2],[.05,900,0,0,100],[.05,100,2,23,0]],note:'90% cooked shelled edamame, 5% retained oil, 5% seasoning sauce proxy; if served in pods, weigh edible beans only'},
