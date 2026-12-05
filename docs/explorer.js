@@ -188,6 +188,8 @@ function proteinConfidence(r,scenario){
     reasons.push('Unusually high thigh protein efficiency; cut, skin and preparation quantities not verified');
   if(r.severity&&(!r.reference||r.recipePlanningProxy))reasons.push('Published nutrition flagged');
   if(r.recipePlanningProxy)reasons.push('Comparable product or recipe estimate; actual composition unverified');
+  if(/^080447\*/.test(r.recipe_portion||'')&&/brown sugar bourbon seasoning/i.test(ing)&&r.carb===0)
+    reasons.push('Sugar-containing seasoning listed; zero reported carbohydrate may reflect rounding or small quantity');
   const mixed=/\b(?:chicken|turkey|beef|pork|lamb|fish|salmon|shrimp|tofu)\b/.test(n)&&/\b(?:beans?|broccoli|vegetables?|peppers?|rice|noodles?|pasta|curry|stew|stir[- ]?fry|pan)\b/.test(n);
   if(mixed&&r.grams>0&&100*r.p/r.grams>28)reasons.push('High protein density for a mixed dish; recipe proportions unknown');
   if(!r.reference&&/\b(?:breaded|battered|fried)\b/.test(n)&&r.grams>0&&Number.isFinite(r.fat)&&100*r.fat/r.grams<3)
@@ -393,6 +395,13 @@ function normalizeSnapshot(snapshot){
     const raw=applyRawProduce(r);if(raw)return raw;
     // Manufacturer-matched base product, finished breading/cooking scenario (not verified).
     const recipe=(r.recipe_portion||'').split('*')[0], ing=r.ingredients||'';
+    // Preserve published macros but reconcile energy for this inconsistent label.
+    // The ingredient list says plain nonfat yogurt; vanilla/sugar content is unverified.
+    if(recipe==='903343'&&/^vanilla greek yogurt$/i.test(r.food.trim())&&/greek plain yogurt/i.test(ing)&&[r.cal,r.p,r.carb,r.fat].every(Number.isFinite)&&4*r.p+4*r.carb+9*r.fat>r.cal*1.08){
+      const cal=4*r.p+4*r.carb+9*r.fat;
+      return {...r,cal,ratio:100*r.p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,umdServing:r.serving,reference:'Macro-derived energy estimate (4 kcal/g protein and carbohydrate, 9 kcal/g fat); published ingredient list describes plain nonfat Greek yogurt, not vanilla. Actual formulation and energy unverified.',referenceUrl:'https://www.fda.gov/food/nutrition-facts-label/calories-nutrition-facts-label',recipePlanningProxy:true};
+    }
+
     // Closely comparable foodservice product; actual UMD supplier and link size unconfirmed.
     if(['060035','080077'].includes(recipe)&&/^turkey (?:breakfast )?sausage link$/i.test(r.food.trim())&&/country turkey sausage link/i.test(ing)&&r.ratio>14&&/^1\s*each$/i.test(r.serving.trim())){
       const grams=r.grams||29,scale=grams/29,cal=60*scale,p=6*scale,carb=0,fat=4*scale;
