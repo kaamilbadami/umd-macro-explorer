@@ -778,12 +778,18 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   const defaultMeal=minutes<630?'Breakfast':minutes<960?'Lunch':'Dinner';
   options($('hall'),loaded,typeof preferences.hall==='string' && (preferences.hall===''||loaded.includes(preferences.hall))?preferences.hall:current?.[0]||'');
   $('hall').options[0].textContent='All dining halls';
-  const mealMatches=r=>!$('meal').value||r.meal===$('meal').value||(!$('hall').value&&['Breakfast','Lunch'].includes($('meal').value)&&r.meal==='Brunch');
+  // Use common time windows rather than overlapping source meal labels.
+  const mealMatches=r=>!$('meal').value||r.meal===$('meal').value||(['Breakfast','Lunch'].includes($('meal').value)&&r.meal==='Brunch')||r.meal==='Unknown';
   const hallRows=()=>data.filter(r=>!$('hall').value||r.hall===$('hall').value);
   function refreshMeals(preferred=defaultMeal){
     const meals=hallRows().map(r=>r.meal);
-    if(!meals.includes(preferred)&&['Breakfast','Lunch'].includes(preferred)&&meals.includes('Brunch'))preferred='Brunch';
-    options($('meal'),meals,preferred);
+    const brunch=meals.includes('Brunch');
+    const el=$('meal');
+    el.replaceChildren(new Option('All day',''));
+    el.add(new Option('Breakfast (open–10:30 am)'+(brunch?' + brunch':''),'Breakfast'));
+    el.add(new Option('Lunch (10:30 am–4 pm)'+(brunch?' + brunch':''),'Lunch'));
+    el.add(new Option('Dinner (4 pm–close)','Dinner'));
+    el.value=[...el.options].some(o=>o.value===preferred)?preferred:'';
     refreshStations();
   }
   function refreshStations(){options($('station'),hallRows().filter(mealMatches).map(r=>r.station),$('station').value);}
@@ -829,6 +835,8 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   }
   function compactWarnings(r){
     const notes=[];
+    if(r.locations?.some(l=>l.meal==='Brunch'))notes.push('Brunch · serving times may vary');
+    if(r.locations?.some(l=>l.meal==='Unknown'))notes.push('Meal time unconfirmed');
     const status=nutritionDisplayStatus(r);if(status)notes.push(status);
     if(r.provisionalDensity)notes.push('Provisional rank · weight unknown');
     if(mode==='protein'&&r.confidence?.tier==='uncertain'&&r.reference&&r.recipePlanningProxy)notes.push('Backup option');
