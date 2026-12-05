@@ -180,12 +180,16 @@ function proteinConfidence(r,scenario){
   const efficiency=r.cal>0?100*r.p/r.cal:0;
   if(!r.reference&&/\b(?:sausage|bratwurst|chorizo)\b/.test(n)&&efficiency>14)
     reasons.push('Unusually lean sausage label; exact manufacturer nutrition or formulation not verified');
-  if(!r.reference&&/\b(?:chicken|turkey)\b/.test(n)&&/\bthighs?\b/.test(n)&&efficiency>15)
+  if(!r.reference&&(/\b(?:chicken|turkey)\b/.test(n)||/\bpollo\b/.test(n))&&(/\bthighs?\b/.test(n)||/\b(?:chicken|turkey) thigh\b/i.test(ing))&&efficiency>15)
     reasons.push('Unusually high thigh protein efficiency; cut, skin and preparation quantities not verified');
   if(r.severity&&(!r.reference||r.recipePlanningProxy))reasons.push('Published nutrition flagged');
   if(r.recipePlanningProxy)reasons.push('Comparable product or recipe estimate; actual composition unverified');
   const mixed=/\b(?:chicken|turkey|beef|pork|lamb|fish|salmon|shrimp|tofu)\b/.test(n)&&/\b(?:beans?|broccoli|vegetables?|peppers?|rice|noodles?|pasta|curry|stew|stir[- ]?fry|pan)\b/.test(n);
   if(mixed&&r.grams>0&&100*r.p/r.grams>28)reasons.push('High protein density for a mixed dish; recipe proportions unknown');
+  if(!r.reference&&/\b(?:breaded|battered|fried)\b/.test(n)&&r.grams>0&&Number.isFinite(r.fat)&&100*r.fat/r.grams<3)
+    reasons.push('Very low fat for breaded or fried preparation; cooking method and oil retention unverified');
+  if(!r.reference&&/\b(?:salmon|trout)\b/.test(n)&&efficiency>15)
+    reasons.push('Unusually high protein efficiency for oily fish; species and portion basis unverified');
   const prep=proteinPreparation(r);
   if(prep)reasons.push(prep.reason);
   const material=reasons.filter(x=>x!=='Serving weight unknown'&&!(scenario&&prep&&x===prep.reason));
@@ -389,7 +393,7 @@ function normalizeSnapshot(snapshot){
       const grams=r.grams||29,scale=grams/29,cal=60*scale,p=6*scale,carb=0,fat=4*scale;
       return {...r,grams,weightEstimated:!r.grams,serving:r.serving+(r.grams?'':' (estimated 29 g)'),cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,umdServing:r.serving,reference:'Comparable Jennie-O Country Recipe Turkey Sausage Link SKU 614003: 60 kcal, 6 g protein, 0 g carbs, 4 g fat per 29 g link. UMD supplier and portion weight unconfirmed; estimate, not exact match.',referenceUrl:'https://www.cashwa.com/ProductImages/pdfs/7296.PDF',recipePlanningProxy:true};
     }
-    if(recipe==='126659'&&/^grilled chicken ter(?:i|y)aki thigh$/i.test(r.food.trim())&&/chicken thigh boneless skinless/i.test(ing)&&/sesame seed oil/i.test(ing)&&r.ratio>15){
+    if(['126659','080287'].includes(recipe)&&/^grilled (?:chicken ter(?:i|y)aki thigh|teriyaki chicken)$/i.test(r.food.trim())&&/chicken thigh boneless skinless/i.test(ing)&&/sesame seed oil/i.test(ing)&&r.ratio>15){
       const grams=r.grams||80,scale=grams/100;
       // Finished dish scenario: 95% cooked skinless thigh, 3% retained oil, 2% sugar/carbohydrate equivalent.
       const cal=(.95*179+27+8)*scale,p=.95*24.76*scale,carb=2*scale,fat=(.95*8.2+3)*scale;
