@@ -432,6 +432,11 @@ function normalizeSnapshot(snapshot){
     }
     // Explicit ingredient-weight scenarios, not measured recipes. Only replace impossible
     // labels for the exact recipe ID/name and matching ingredients; retain published values.
+    // Low-density taco meat label is plausible if heavily diluted; offer a conditional planning estimate only.
+    if(recipe==='050146'&&/^beef taco meat$/i.test(r.food.trim())&&/ground beef/i.test(ing)&&/tomato puree/i.test(ing)&&r.grams>0&&r.p*100/r.grams<10){
+      const [cal,p,carb,fat]=[.65*254+.35*35,.65*26+.35*1,.35*7,.65*17+.35*.2].map(v=>v*r.grams/100);
+      return {...r,cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Conditional planning estimate: 65% cooked ground beef (generic 80/20 proxy), 35% tomato and vegetable mixture. Actual beef fraction and fat content unknown; UMD label may be correct if heavily diluted. Beef provides heme iron; amount not verified.',referenceUrl:'https://fdc.nal.usda.gov/',recipePlanningProxy:true};
+    }
     const recipes=[
       {id:'090490',name:/^asian chili garlic shrimp$/i,requires:[/shrimp/i,/sesame seed oil/i,/canola oil/i],parts:[[.85,99,24,0.2,0.3],[.08,900,0,0,100],[.07,100,2,23,0]],note:'85% cooked shrimp, 8% retained oil, 7% sweet chili sauce proxy'},
       {id:'150088',name:/^spicy garlic edamame$/i,requires:[/edamame/i,/sesame seed oil/i],parts:[[.90,121,11.9,8.9,5.2],[.05,900,0,0,100],[.05,100,2,23,0]],note:'90% cooked shelled edamame, 5% retained oil, 5% seasoning sauce proxy; if served in pods, weigh edible beans only'},
