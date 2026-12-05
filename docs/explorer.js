@@ -398,6 +398,21 @@ function normalizeSnapshot(snapshot){
     const raw=applyRawProduce(r);if(raw)return raw;
     // Manufacturer-matched base product, finished breading/cooking scenario (not verified).
     const recipe=(r.recipe_portion||'').split('*')[0], ing=r.ingredients||'';
+    // Single-ingredient produce: use generic composition rather than rounding away trace fat.
+    if(recipe==='150940'&&/^green peas$/i.test(r.food.trim())&&/^green peas\s*\(peas\)\s*$/i.test(ing.trim())&&r.grams>0){
+      const [cal,p,carb,fat]=[78,5.15,14.26,.27].map(v=>v*r.grams/100);
+      return {...r,cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'USDA reference — frozen green peas, cooked, drained, without added fat; actual fresh/frozen source unverified.',referenceUrl:'https://fdc.nal.usda.gov/food-details/170017/nutrients'};
+    }
+    if(recipe==='080447'&&/brown sugar bourbon chicken legs/i.test(r.food)&&/brown sugar bourbon seasoning/i.test(ing)&&r.carb===0&&/^1\s*(?:ea|each)$/i.test(r.serving.trim())){
+      const carb=2,cal=r.cal+8;
+      return {...r,cal,carb,ratio:100*r.p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Planning estimate: 2 g retained seasoning carbohydrate per leg, adding 8 kcal; actual seasoning quantity unknown.',recipePlanningProxy:true};
+    }
+    // Explicit oil allowance for unusually low-fat potato sides, not a measured correction.
+    if(['141123','141111'].includes(recipe)&&/potato/i.test(r.food)&&/shortening/i.test(ing)&&r.grams>0&&r.fat*100/r.grams<2){
+      const fat=Math.max(r.fat,3*r.grams/100),cal=r.cal+9*(fat-r.fat);
+      return {...r,cal,fat,ratio:100*r.p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Planning scenario: 3 g total fat per 100 g finished potatoes; actual retained shortening unknown.',recipePlanningProxy:true};
+    }
+
     // Preserve published macros but reconcile energy for this inconsistent label.
     // The ingredient list says plain nonfat yogurt; vanilla/sugar content is unverified.
     if(recipe==='903343'&&/^vanilla greek yogurt$/i.test(r.food.trim())&&/greek plain yogurt/i.test(ing)&&[r.cal,r.p,r.carb,r.fat].every(Number.isFinite)&&4*r.p+4*r.carb+9*r.fat>r.cal*1.08){
