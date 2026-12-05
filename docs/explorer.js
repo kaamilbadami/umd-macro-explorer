@@ -777,7 +777,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   const minutes=Number(clockParts.find(p=>p.type==='hour').value)*60+Number(clockParts.find(p=>p.type==='minute').value);
   const defaultMeal=minutes<630?'Breakfast':minutes<960?'Lunch':'Dinner';
   options($('hall'),loaded,typeof preferences.hall==='string' && (preferences.hall===''||loaded.includes(preferences.hall))?preferences.hall:current?.[0]||'');
-  $('hall').options[0].textContent='All dining halls';
+  $('hall').options[0].textContent='All halls';
   // Use common time windows rather than overlapping source meal labels.
   const mealMatches=r=>!$('meal').value||r.meal===$('meal').value||(['Breakfast','Lunch'].includes($('meal').value)&&r.meal==='Brunch')||r.meal==='Unknown';
   const hallRows=()=>data.filter(r=>!$('hall').value||r.hall===$('hall').value);
