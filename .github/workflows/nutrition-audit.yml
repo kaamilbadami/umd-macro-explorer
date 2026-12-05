@@ -10,6 +10,7 @@ on:
       - 'scripts/audit_menu.cjs'
       - 'scripts/protein-review-queue.cjs'
       - 'docs/data.json'
+      - 'docs/future.json'
       - 'scripts/audit-menu.cjs'
       - '.github/workflows/nutrition-audit.yml'
   pull_request:
@@ -43,11 +44,18 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: node scripts/check-release.cjs --compare "$BASE" "$HEAD"
-      - name: Evaluate every recipe and placement
+      - name: Evaluate current menu and regression fixtures
+        if: ${{ !cancelled() }}
         run: node scripts/audit-menu.cjs nutrition-audit.json
+      - name: Evaluate all current and upcoming recipes and generate review queues
+        if: ${{ !cancelled() }}
+        run: node scripts/audit_menu.cjs
       - name: Upload complete audit
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: nutrition-audit
-          path: nutrition-audit.json
+          path: |
+            nutrition-audit.json
+            audit-output/
           retention-days: 14
