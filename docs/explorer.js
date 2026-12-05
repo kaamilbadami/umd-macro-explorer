@@ -198,9 +198,11 @@ function proteinConfidence(r,scenario){
     reasons.push('Unusually high protein efficiency for oily fish; species and portion basis unverified');
   const prep=proteinPreparation(r);
   if(prep)reasons.push(prep.reason);
-  const material=reasons.filter(x=>x!=='Serving weight unknown'&&!(scenario&&prep&&x===prep.reason));
+  // Minor rounding and explicit usable estimates must not override efficiency ordering.
+  const usableEstimate=Boolean(r.reference&&[r.cal,r.p,r.carb,r.fat].every(Number.isFinite)&&r.cal>0&&r.p>0);
+  const material=reasons.filter(x=>x!=='Serving weight unknown'&&!x.startsWith('Sugar-containing seasoning listed')&&!(scenario&&prep&&x===prep.reason)&&!(usableEstimate&&['Comparable product or recipe estimate; actual composition unverified','Published nutrition flagged'].includes(x))&&!(x==='Published nutrition flagged'&&r.severity===1&&/^Calorie\/macro discrepancy \(fiber or rounding may explain\)$/.test(r.flags||'')));
   const caution=material.length>0;
-  return {tier:caution?'uncertain':'less uncertain',reasons, label:caution?'Backup option — prefer a better-supported protein':scenario?'Good option if planning ratio suits you — use assumed macros':'Eligible option — rank by protein efficiency'};
+  return {tier:caution?'uncertain':'less uncertain',reasons, label:caution?'Backup option — material uncertainty':usableEstimate||scenario?'Estimated macros — ranked by estimated efficiency':reasons.length?'Eligible — minor uncertainty noted':'Eligible option — rank by protein efficiency'};
 }
 // Default food-level filter for salad-bar components, not whole stations.
 // Identify made-to-order components by explicit name, station, or matching recipe ID.
@@ -293,7 +295,7 @@ function proteinRankBlock(r,minimum,basis){
   const classification=classifyProteinRecipe(r);
   if(classification.decision!=='include')return classification.reason;
   if(!Number.isFinite(r.cal)||r.cal<=0||!Number.isFinite(r.p)||r.p<=0||!Number.isFinite(r.ratio))return 'Missing or unusable calories/protein';
-  if(!r.reference&&(r.severity===2||r.severity&&/high protein|protein density|protein efficiency|missing|calorie\/macro discrepancy/i.test(r.flags||'')))return 'Nutrition needs verification';
+  if(!r.reference&&(r.severity===2||r.severity&&/high protein|protein density|protein efficiency|missing/i.test(r.flags||'')))return 'Nutrition needs verification';
   if(basis==='100g'&&!r.grams)return 'Serving weight unknown; switch to per serving';
   if(minimum>0&&r.grams>0&&100*r.p/r.grams<minimum)return 'Below optional protein-density minimum';
   return '';
@@ -338,7 +340,8 @@ function nutritionDisplayStatus(r){
   if(r.reference)return r.recipePlanningProxy?'Rough recipe estimate — track cautiously':'';
   if(r.severity===2)return 'Do not use listed macros';
   if(r.proteinScenario||r.oilScenario)return 'Use assumed macros — approximate';
-  if(r.severity===1||r.confidence?.tier==='uncertain')return 'Macros uncertain — prefer a better-supported option';
+  if(r.confidence?.tier==='uncertain')return 'Macros uncertain — prefer a better-supported option';
+  if(r.severity===1)return 'Published nutrition has a discrepancy — see details';
   if([r.cal,r.p,r.carb,r.fat].some(v=>!Number.isFinite(v)))return 'Nutrition incomplete — avoid precise tracking';
   return '';
 }
@@ -581,7 +584,7 @@ function auditSnapshot(snapshot){
     const decisions={};
     for(const [key,mode,volumeCategory] of [['protein','protein','cookedFruit'],['volume','volume','cookedFruit'],['rawVolume','volume','raw'],['carbs','carbs','cookedFruit']]){
       const result=rankDecision(r,mode,{volumeCategory});
-      const exclusion=hidden==='Salad component'&&key==='rawVolume'?null:hidden;
+      const exclusion=/^salad bar$/i.test(r.station.trim())&&key==='protein'?'Salad Bar excluded from protein recommendations':/^salad bar$/i.test(r.station.trim())&&key==='carbs'&&!isFruit(normalizedFoodName(r.food))?'Salad Bar excluded from carb recommendations':hidden==='Salad component'&&key==='rawVolume'?null:hidden;
       decisions[key]={eligible:!result.excluded&&!exclusion,reason:exclusion||result.excluded||result.reason,rankingEligible:!result.excluded,score:result.score??null};
     }
     return {recipe_portion:r.recipe_portion,food:r.food,hall:r.hall,meal:r.meal,station:r.station,quality:r.quality,flags:r.flags,reference:r.reference||null,grams:r.grams,proteinClassification:classifyProteinRecipe(r),decisions};
