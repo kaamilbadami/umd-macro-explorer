@@ -408,7 +408,7 @@ function normalizeSnapshot(snapshot){
       return {...r,cal,carb,ratio:100*r.p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Planning estimate: 2 g retained seasoning carbohydrate per leg, adding 8 kcal; actual seasoning quantity unknown.',recipePlanningProxy:true};
     }
     // Explicit oil allowance for unusually low-fat potato sides, not a measured correction.
-    if(['141123','141111'].includes(recipe)&&/potato/i.test(r.food)&&/shortening/i.test(ing)&&r.grams>0&&r.fat*100/r.grams<2){
+    if(['141123','141111','141170','100391'].includes(recipe)&&/potato/i.test(r.food)&&/shortening/i.test(ing)&&r.grams>0&&Number.isFinite(r.fat)&&r.fat*100/r.grams<3){
       const fat=Math.max(r.fat,3*r.grams/100),cal=r.cal+9*(fat-r.fat);
       return {...r,cal,fat,ratio:100*r.p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Planning scenario: 3 g total fat per 100 g finished potatoes; actual retained shortening unknown.',recipePlanningProxy:true};
     }
