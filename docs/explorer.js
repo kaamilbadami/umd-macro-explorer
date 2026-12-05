@@ -448,6 +448,18 @@ function normalizeSnapshot(snapshot){
       const [cal,p,carb,fat]=totals.map(v=>v*r.grams/100);
       return {...r,cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Conditional planning estimate: '+fishModel.note+'. Published values remain possible if heavily oiled; do not treat this as verified nutrition.',referenceUrl:'https://fdc.nal.usda.gov/',recipePlanningProxy:true};
     }
+    // Full sandwich scenario: listed carbohydrate is inconsistent with a normal brioche bun.
+    if(recipe==='126901'&&/^texmex turkey burgers/i.test(r.food.trim())&&/brioche roll/i.test(ing)&&/ground turkey/i.test(ing)&&/chipotle/i.test(ing)&&/pepper jack/i.test(ing)&&r.carb<10&&r.cal<250&&/^(?:1\s*(?:each|ea))$/i.test(r.serving.trim())){
+      const parts=[[85,213,27.1,0,11],[55,310,9,50,8],[15,680,1,1,75],[15,370,23,1,30],[20,160,2,8.5,14.7],[3,900,0,0,100]];
+      const totals=[0,0,0,0];for(const [weight,...nutrients] of parts)nutrients.forEach((v,i)=>totals[i]+=weight*v/100);
+      const [cal,p,carb,fat]=totals;
+      return {...r,cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Full-burger planning scenario: 85 g cooked 93% lean turkey, 55 g brioche bun, 15 g chipotle mayo, 15 g pepper jack, 20 g avocado and 3 g retained cooking fat. Generic composition values; actual portions and turkey leanness unknown. Published label may omit components.',referenceUrl:'https://fdc.nal.usda.gov/',recipePlanningProxy:true};
+    }
+    // Preserve protein and carbohydrate from the label; test typical thigh fat relative to protein.
+    if(recipe==='080629'&&/^honey-lacquered tso.s chicken$/i.test(r.food.trim())&&/chicken thigh boneless skinless/i.test(ing)&&/general tso/i.test(ing)&&r.p>0&&r.fat<r.p*0.25){
+      const fat=Math.max(r.fat,r.p*8.15/24.76),cal=Math.max(r.cal,4*r.p+4*r.carb+9*fat);
+      return {...r,cal,fat,ratio:100*r.p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Conservative thigh-fat scenario using USDA cooked skinless thigh (FDC 172388): 8.15 g fat per 24.76 g protein. Retains published protein and carbohydrate; no assumed frying oil. Actual trimming and preparation unknown.',referenceUrl:'https://fdc.nal.usda.gov/food-details/172388/nutrients',recipePlanningProxy:true};
+    }
     const recipes=[
       {id:'090490',name:/^asian chili garlic shrimp$/i,requires:[/shrimp/i,/sesame seed oil/i,/canola oil/i],parts:[[.85,99,24,0.2,0.3],[.08,900,0,0,100],[.07,100,2,23,0]],note:'85% cooked shrimp, 8% retained oil, 7% sweet chili sauce proxy'},
       {id:'150088',name:/^spicy garlic edamame$/i,requires:[/edamame/i,/sesame seed oil/i],parts:[[.90,121,11.9,8.9,5.2],[.05,900,0,0,100],[.05,100,2,23,0]],note:'90% cooked shelled edamame, 5% retained oil, 5% seasoning sauce proxy; if served in pods, weigh edible beans only'},
