@@ -176,6 +176,12 @@ function proteinConfidence(r,scenario){
   const n=r.food.toLowerCase(),ing=r.ingredients||'', reasons=[];
   if(!r.ingredientsChecked||!ing)reasons.push('Ingredient list unavailable');
   if(!r.grams)reasons.push('Serving weight unknown');
+  // Review exceptional efficiency by food type; these are screening triggers, not nutritional ceilings.
+  const efficiency=r.cal>0?100*r.p/r.cal:0;
+  if(!r.reference&&/\b(?:sausage|bratwurst|chorizo)\b/.test(n)&&efficiency>14)
+    reasons.push('Unusually lean sausage label; exact manufacturer nutrition or formulation not verified');
+  if(!r.reference&&/\b(?:chicken|turkey)\b/.test(n)&&/\bthighs?\b/.test(n)&&efficiency>15)
+    reasons.push('Unusually high thigh protein efficiency; cut, skin and preparation quantities not verified');
   if(r.severity&&(!r.reference||r.recipePlanningProxy))reasons.push('Published nutrition flagged');
   const mixed=/\b(?:chicken|turkey|beef|pork|lamb|fish|salmon|shrimp|tofu)\b/.test(n)&&/\b(?:beans?|broccoli|vegetables?|peppers?|rice|noodles?|pasta|curry|stew|stir[- ]?fry|pan)\b/.test(n);
   if(mixed&&r.grams>0&&100*r.p/r.grams>28)reasons.push('High protein density for a mixed dish; recipe proportions unknown');
