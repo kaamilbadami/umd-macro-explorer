@@ -183,6 +183,7 @@ function proteinConfidence(r,scenario){
   if(!r.reference&&/\b(?:chicken|turkey)\b/.test(n)&&/\bthighs?\b/.test(n)&&efficiency>15)
     reasons.push('Unusually high thigh protein efficiency; cut, skin and preparation quantities not verified');
   if(r.severity&&(!r.reference||r.recipePlanningProxy))reasons.push('Published nutrition flagged');
+  if(r.recipePlanningProxy)reasons.push('Comparable product or recipe estimate; actual composition unverified');
   const mixed=/\b(?:chicken|turkey|beef|pork|lamb|fish|salmon|shrimp|tofu)\b/.test(n)&&/\b(?:beans?|broccoli|vegetables?|peppers?|rice|noodles?|pasta|curry|stew|stir[- ]?fry|pan)\b/.test(n);
   if(mixed&&r.grams>0&&100*r.p/r.grams>28)reasons.push('High protein density for a mixed dish; recipe proportions unknown');
   const prep=proteinPreparation(r);
@@ -383,6 +384,17 @@ function normalizeSnapshot(snapshot){
     const raw=applyRawProduce(r);if(raw)return raw;
     // Manufacturer-matched base product, finished breading/cooking scenario (not verified).
     const recipe=(r.recipe_portion||'').split('*')[0], ing=r.ingredients||'';
+    // Closely comparable foodservice product; actual UMD supplier and link size unconfirmed.
+    if(['060035','080077'].includes(recipe)&&/^turkey (?:breakfast )?sausage link$/i.test(r.food.trim())&&/country turkey sausage link/i.test(ing)&&r.ratio>14&&/^1\s*each$/i.test(r.serving.trim())){
+      const grams=r.grams||29,scale=grams/29,cal=60*scale,p=6*scale,carb=0,fat=4*scale;
+      return {...r,grams,weightEstimated:!r.grams,serving:r.serving+(r.grams?'':' (estimated 29 g)'),cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,umdServing:r.serving,reference:'Comparable Jennie-O Country Recipe Turkey Sausage Link SKU 614003: 60 kcal, 6 g protein, 0 g carbs, 4 g fat per 29 g link. UMD supplier and portion weight unconfirmed; estimate, not exact match.',referenceUrl:'https://www.cashwa.com/ProductImages/pdfs/7296.PDF',recipePlanningProxy:true};
+    }
+    if(recipe==='126659'&&/^grilled chicken ter(?:i|y)aki thigh$/i.test(r.food.trim())&&/chicken thigh boneless skinless/i.test(ing)&&/sesame seed oil/i.test(ing)&&r.ratio>15){
+      const grams=r.grams||80,scale=grams/100;
+      // Finished dish scenario: 95% cooked skinless thigh, 3% retained oil, 2% sugar/carbohydrate equivalent.
+      const cal=(.95*179+27+8)*scale,p=.95*24.76*scale,carb=2*scale,fat=(.95*8.2+3)*scale;
+      return {...r,grams,weightEstimated:!r.grams,serving:r.serving+(r.grams?'':' (estimated 80 g)'),cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,umdServing:r.serving,reference:'Generic cooked skinless thigh (179 kcal, 24.76 g protein, 8.2 g fat per 100 g); illustrative finished dish assumes 95% thigh, 3% retained sesame oil, 2% carbohydrate equivalent from marinade. Estimated 80 g piece if weight unknown; actual recipe yield and oil retention unverified.',referenceUrl:'https://www.nationalchickencouncil.org/policy/nutrition-health/',recipePlanningProxy:true};
+    }
     // Selectable meat-only portion, not a correction to the mixed recipe.
     if(recipe==='080464' && /^fajitas marinated chicken thigh$/i.test(r.food.trim()) && r.grams>0 && /chicken thigh boneless skinless/i.test(ing) && /green peppers/i.test(ing) && /onions/i.test(ing) && /olive blend shortening/i.test(ing)){
       const scale=r.grams/100,cal=215*scale,p=24.76*scale,carb=0,fat=12.2*scale;
