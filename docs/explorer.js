@@ -286,6 +286,7 @@ function classifyProteinRecipe(r){
   return {decision:'include',reason:'Recognized protein dish',source:'name rules'};
 }
 function proteinRankBlock(r,minimum,basis){
+  if(/\bedamame\b/i.test(r.food)&&!/\b(?:chicken|turkey|beef|pork|fish|salmon|shrimp|tofu|tempeh|seitan)\b/i.test(r.food))return 'Excluded by preference';
   if(/^(?:(?:scrambled|plain|cooked|liquid|pasteurized) )*egg whites?(?: scrambled)?$/i.test(r.food.trim().replace(/\s+/g,' ')))return 'Excluded by preference';
   const classification=classifyProteinRecipe(r);
   if(classification.decision!=='include')return classification.reason;
@@ -777,6 +778,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   const strings=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'):[];
   const excludedFoods=new Set(strings(preferences.foods)),excludedStations=new Set(strings(preferences.stations));
   if(!(Number(preferences.foodDefaultsVersion)>=1))excludedFoods.add('watermelon');
+  if(!(Number(preferences.foodDefaultsVersion)>=2))excludedFoods.add('cottage cheese');
   let hideSaladComponents=preferences.hideSaladComponents!==false;
   let hideGrillComponents=preferences.hideGrillComponents!==false,hideSaladTuna=preferences.hideSaladTuna!==false;
   const grillIds=new Set(data.filter(r=>/mongolian grill\s+(?:made to ord(?:er)?|build your own)/i.test(r.station)).map(r=>r.recipe_portion));
@@ -851,7 +853,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   const savedDensity=!(Number(preferences.proteinDefaultsVersion)>=1)&&[8,10].includes(preferences.minProteinDensity)?0:preferences.minProteinDensity;
   $('minProteinDensity').value=typeof savedDensity==='number'&&Number.isFinite(savedDensity)&&savedDensity>=0&&savedDensity<=100?savedDensity:0;
   const minProteinDensity=()=>{const v=$('minProteinDensity').valueAsNumber;return Number.isFinite(v)?Math.max(0,Math.min(100,v)):0;};
-  function persist(){try{localStorage.setItem('umd-macro-preferences',JSON.stringify({foods:[...excludedFoods],stations:[...excludedStations],stationDefaultsVersion:5,foodDefaultsVersion:1,hideSaladComponents,hideGrillComponents,hideSaladTuna,proteinDefaultsVersion:1,proteinPlanVersion:3,proteinPlan:$('proteinPlan').value,minProteinDensity:minProteinDensity(),hall:$('hall').value,basisVersion:2,basis:{...basisByMode}}));}catch(e){console.warn(e);}}
+  function persist(){try{localStorage.setItem('umd-macro-preferences',JSON.stringify({foods:[...excludedFoods],stations:[...excludedStations],stationDefaultsVersion:5,foodDefaultsVersion:2,hideSaladComponents,hideGrillComponents,hideSaladTuna,proteinDefaultsVersion:1,proteinPlanVersion:3,proteinPlan:$('proteinPlan').value,minProteinDensity:minProteinDensity(),hall:$('hall').value,basisVersion:2,basis:{...basisByMode}}));}catch(e){console.warn(e);}}
   function recommendation(r){const result=rankDecision(r,mode,{minimum:minProteinDensity(),plan:$('proteinPlan').value,volumeCategory:$('volumeCategory').value});return result.excluded?null:result;}
   const cols=[['hall','Dining hall'],['food','Food'],['serving','Serving'],['grams','Weight (g)'],['meal','Meal'],['station','Station'],['cal','Calories'],['p','Protein (g)'],['carb','Carbs (g)'],['fat','Fat (g)'],['ratio','P/100 kcal'],['quality','Data quality'],['flags','Data flags'],['score','Recommendation score'],['reason','Why recommended']];
 
