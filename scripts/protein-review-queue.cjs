@@ -1,5 +1,5 @@
 // Build a deduplicated review queue from the actual production ranking logic.
-const {normalizeSnapshot,rankDecision,classifyProteinRecipe,proteinRecipeFingerprint,proteinRankBlock}=require('../docs/explorer.js');
+const {normalizeSnapshot,rankDecision,classifyProteinRecipe,proteinRecipeFingerprint,proteinRankBlock,proactiveNutritionReview}=require('../docs/explorer.js');
 function buildReviewQueue(menus){
  const queue=new Map();
  for(const menu of menus)for(const r of normalizeSnapshot(menu)){
@@ -8,7 +8,7 @@ function buildReviewQueue(menus){
    const rank=rankDecision(r,'protein');
    const block=proteinRankBlock(r,0,'serving');
    if(block==='Excluded by preference')continue;
-   const reasons=[];
+   const reasons=proactiveNutritionReview(r);
    if(classification.decision==='review')reasons.push(classification.reason);
    if(block)reasons.push(block);
    if(rank.confidence?.tier==='uncertain')reasons.push(...rank.confidence.reasons.filter(x=>x!=='Serving weight unknown'));

@@ -27,11 +27,11 @@ const proteinReview=buildReviewQueue(menus);
 fs.writeFileSync('audit-output/protein-review-queue.json',JSON.stringify({generated_at:new Date().toISOString(),menu_dates:menus.map(m=>m.date),scope:'Unresolved protein candidates; priority 1=classification or severe issue, 2=blocked, 3=uncertain. No automatic approval.',count:proteinReview.length,items:proteinReview},null,2)+'\n');
 console.log(JSON.stringify({protein_review_queue:proteinReview.length}));
 // Review nutrition uncertainty across every food, independent of ranking or preference.
-const {normalizeSnapshot,rankDecision}=require('../docs/explorer.js');
+const {normalizeSnapshot,rankDecision,proactiveNutritionReview}=require('../docs/explorer.js');
 const nutritionQueue=new Map();
 for(const menu of menus)for(const row of normalizeSnapshot(menu)){
   const decisions=Object.fromEntries([['protein','protein','cookedFruit'],['volume','volume','cookedFruit'],['rawVolume','volume','raw'],['carbs','carbs','cookedFruit']].map(([key,mode,volumeCategory])=>[key,rankDecision(row,mode,{volumeCategory})]));
-  const reasons=[];
+  const reasons=proactiveNutritionReview(row);
   if(row.severity)reasons.push(row.flags||row.quality);
   if([row.cal,row.p,row.carb,row.fat].some(v=>!Number.isFinite(v)))reasons.push('Incomplete nutrition');
   if(decisions.protein.confidence?.tier==='uncertain')reasons.push(...decisions.protein.confidence.reasons.filter(x=>x!=='Serving weight unknown'));
@@ -40,13 +40,14 @@ for(const menu of menus)for(const row of normalizeSnapshot(menu)){
   const published=[row.umdServing||row.serving,row.umdCal??row.cal,row.umdP??row.p,row.umdCarb??row.carb,row.umdFat??row.fat];
   const key=JSON.stringify([row.recipe_portion,row.food,published,row.ingredients||'']);
   const status=row.reference?'reference_available':'unresolved';
-  if(!nutritionQueue.has(key))nutritionQueue.set(key,{recipe:row.recipe_portion,food:row.food,published,ingredients:row.ingredients,url:row.url,severity:row.severity,reference:row.reference||null,status,reasons:[],appearances:[]});
+  if(!nutritionQueue.has(key))nutritionQueue.set(key,{recipe:row.recipe_portion,food:row.food,published,ingredients:row.ingredients,url:row.url,severity:row.severity,reference:row.reference||null,status,reasons:[],appearances:[],recommendationRelevant:false});
   const item=nutritionQueue.get(key);
+  item.recommendationRelevant ||= Object.values(decisions).some(d=>!d.excluded);
   item.reasons=[...new Set([...item.reasons,...reasons])];
   const location={date:menu.date,hall:row.hall,meal:row.meal,station:row.station};
   if(!item.appearances.some(x=>JSON.stringify(x)===JSON.stringify(location)))item.appearances.push(location);
 }
-const nutritionReview=[...nutritionQueue.values()].sort((a,b)=>Number(a.status!=='unresolved')-Number(b.status!=='unresolved')||b.severity-a.severity||a.food.localeCompare(b.food));
+const nutritionReview=[...nutritionQueue.values()].sort((a,b)=>Number(a.status!=='unresolved')-Number(b.status!=='unresolved')||Number(b.recommendationRelevant)-Number(a.recommendationRelevant)||b.severity-a.severity||a.appearances[0].date.localeCompare(b.appearances[0].date)||a.food.localeCompare(b.food));
 const unresolved=nutritionReview.filter(r=>r.status==='unresolved');
 fs.writeFileSync('audit-output/nutrition-review-queue.json',JSON.stringify({generated_at:new Date().toISOString(),menu_dates:menus.map(m=>m.date),scope:'All foods; reference availability does not verify published recipes. Existing rules reapplied every audit; no invented corrections.',count:nutritionReview.length,unresolved_count:unresolved.length,items:nutritionReview},null,2)+'\n');
 console.log(JSON.stringify({nutrition_review_queue:nutritionReview.length,unresolved:unresolved.length}));

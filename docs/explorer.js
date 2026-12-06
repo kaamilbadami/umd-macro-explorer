@@ -176,6 +176,26 @@ function isProteinDish(food){
   return true;
 }
 // Screen uncertain protein values without inventing a lower gram estimate.
+// Food-specific screening only. A surprising value is not proof of a wrong label.
+function proactiveNutritionReview(r){
+  const n=normalizedFoodName(r.food),ing=r.ingredients||'', reasons=[];
+  if(r.reference)return reasons; // existing estimates tracked separately, not re-corrected automatically
+  const ratio=r.cal>0?100*r.p/r.cal:0, fat=r.fat, p=r.p;
+  const added=/\b(?:oil|butter|ghee|shortening|margarine)\b/i.test(ing);
+  const cut=/\b(?:chicken|turkey|pollo)\b/i.test(n)&&/\bthighs?\b/i.test(n+' '+ing);
+  const breast=/\b(?:chicken|turkey|pollo)\b/i.test(n)&&/\bbreasts?\b/i.test(n+' '+ing);
+  const simple=!/\b(?:sandwich|burger|wrap|pizza|pasta|rice|noodles?|stew|soup|salad|breaded|fried|pot pie|taco|casserole)\b/i.test(n);
+  if(simple&&cut&&p>0&&added&&Number.isFinite(fat)&&fat/p<.36)reasons.push('Thigh with listed cooking fat: compare fat/protein ratio to cooked thigh baseline and retained-oil scenarios');
+  if(simple&&breast&&ratio>0&&ratio<12)reasons.push('Low breast protein efficiency: investigate marinade, oil, cut and serving basis');
+  if(simple&&breast&&ratio>20)reasons.push('Exceptional breast efficiency: verify cooked/raw basis and label');
+  if(simple&&/\b(?:shrimp|cod|tilapia|swai|haddock|pollock|flounder|catfish)\b/i.test(n)&&ratio>0&&(ratio>23||ratio<8))reasons.push('White fish or shrimp efficiency outside broad screening range: verify species, sauce and oil');
+  if(/\bcatfish\b/i.test(n)&&/\btilapia\b/i.test(ing))reasons.push('Menu species conflicts with listed fish ingredient');
+  if(/\b(?:burger|sandwich)\b/i.test(n)&&/\b(?:bun|roll|bread|brioche)\b/i.test(ing)&&r.carb<10)reasons.push('Bread-containing sandwich reports very low carbohydrate: check omitted components');
+  if(added&&r.grams>0&&Number.isFinite(fat)&&100*fat/r.grams<2&&/\b(?:potatoes?|dal|daal|lentils?|beans?|peas|roasted|steamed|grilled)\b/i.test(n))reasons.push('Listed added fat but less than 2 g total fat per 100 g: review preparation');
+  if(!r.grams&&/\b(?:baked sweet potato|baked potato)\b/i.test(n)&&r.cal>350)reasons.push('Unusually large whole potato energy with unknown serving weight');
+  if(simple&&/\b(?:beef|pork|turkey|chicken)\b/i.test(n)&&r.grams>0&&p>0&&100*p/r.grams<10)reasons.push('Low meat protein density: check recipe dilution and portion basis');
+  return reasons;
+}
 function proteinConfidence(r,scenario){
   const n=r.food.toLowerCase(),ing=r.ingredients||'', reasons=[];
   if(!r.ingredientsChecked||!ing)reasons.push('Ingredient list unavailable');
@@ -666,7 +686,7 @@ function auditSnapshot(snapshot){
     return {recipe_portion:r.recipe_portion,food:r.food,hall:r.hall,meal:r.meal,station:r.station,quality:r.quality,flags:r.flags,reference:r.reference||null,grams:r.grams,proteinClassification:classifyProteinRecipe(r),decisions};
   });
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={nutritionDisplayStatus,auditSnapshot,normalizeSnapshot,rankDecision,classifyProteinRecipe,proteinRecipeFingerprint,isProteinDish,fryingOilWarning,lateBreakfast,grillComponent,saladTuna,saladComponent,proteinRankBlock};
+if(typeof module!=='undefined'&&module.exports)module.exports={proactiveNutritionReview,nutritionDisplayStatus,auditSnapshot,normalizeSnapshot,rankDecision,classifyProteinRecipe,proteinRecipeFingerprint,isProteinDish,fryingOilWarning,lateBreakfast,grillComponent,saladTuna,saladComponent,proteinRankBlock};
 
 async function openExplorer(preferences) {
   // Read the current public snapshot directly: bot commits do not necessarily trigger branch-based Pages builds.
