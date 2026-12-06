@@ -398,6 +398,17 @@ function normalizeSnapshot(snapshot){
     const raw=applyRawProduce(r);if(raw)return raw;
     // Manufacturer-matched base product, finished breading/cooking scenario (not verified).
     const recipe=(r.recipe_portion||'').split('*')[0], ing=r.ingredients||'';
+    // Compare listed fat to the cut-specific baseline even when the piece weight is unknown.
+    // Protein-implied meat weight is a planning assumption, not a measured serving weight.
+    if(recipe==='126719'&&/^grilled blackened chicken thigh$/i.test(r.food.trim())&&/chicken thigh boneless skinless/i.test(ing)&&/shortening/i.test(ing)&&[r.cal,r.p,r.carb,r.fat].every(Number.isFinite)&&r.p>0){
+      const meatGrams=r.p/24.76*100,baselineFat=meatGrams*8.15/100;
+      const fat=Math.max(r.fat,baselineFat+meatGrams*3/100);
+      if(fat>r.fat){
+        const cal=r.cal+9*(fat-r.fat);
+        return {...r,cal,fat,ratio:100*r.p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Conditional cooking-fat scenario: USDA cooked skinless thigh (24.76 g protein and 8.15 g fat per 100 g); infer meat quantity from listed protein and allow 3 g retained shortening per 100 g inferred meat. Preserve published protein and carbohydrate. Actual cut composition and oil retention unknown; no measured serving weight implied.',referenceUrl:'https://fdc.nal.usda.gov/food-details/172388/nutrients',recipePlanningProxy:true};
+      }
+    }
+
     // A whole sweet potato has no verified serving weight; use a clearly labeled reference-sized portion.
     if(recipe==='150358'&&/^baked sweet potato$/i.test(r.food.trim())&&/sweet potato/i.test(ing)&&/shortening/i.test(ing)&&!r.grams&&r.cal>350){
       const grams=180, [cal,p,carb,fat]=[114.3,1.95,20.09,3.15].map(v=>v*grams/100);
