@@ -398,6 +398,24 @@ function normalizeSnapshot(snapshot){
     const raw=applyRawProduce(r);if(raw)return raw;
     // Manufacturer-matched base product, finished breading/cooking scenario (not verified).
     const recipe=(r.recipe_portion||'').split('*')[0], ing=r.ingredients||'';
+    // A whole sweet potato has no verified serving weight; use a clearly labeled reference-sized portion.
+    if(recipe==='150358'&&/^baked sweet potato$/i.test(r.food.trim())&&/sweet potato/i.test(ing)&&/shortening/i.test(ing)&&!r.grams&&r.cal>350){
+      const grams=180, [cal,p,carb,fat]=[114.3,1.95,20.09,3.15].map(v=>v*grams/100);
+      return {...r,grams,weightEstimated:true,serving:r.serving+' (estimated 180 g)',cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,umdServing:r.serving,reference:'Planning estimate per 100 g finished food: 97% baked sweet potato (90 kcal, 2.01 g protein, 20.71 g carbohydrate, 0.15 g fat per 100 g) and 3% retained shortening. One 180 g portion is illustrative only; actual potato weight and oil unknown.',referenceUrl:'https://fdc.nal.usda.gov/',recipePlanningProxy:true};
+    }
+    if(recipe==='150306'&&/^fresh steamed green beans$/i.test(r.food.trim())&&/green beans/i.test(ing)&&!/\b(?:oil|butter|shortening|margarine|ghee)\b/i.test(ing)&&r.grams>0){
+      const [cal,p,carb,fat]=[35,1.89,7.88,.28].map(v=>v*r.grams/100);
+      return {...r,cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Generic USDA cooked green beans, drained, without added fat; ingredients list beans, salt and pepper.',referenceUrl:'https://fdc.nal.usda.gov/food-details/169141/nutrients'};
+    }
+    if(recipe==='090110'&&/sundried tomato pesto baked catfish/i.test(r.food)&&/tilapia fish/i.test(ing)&&/tomato pesto/i.test(ing)&&r.grams>0){
+      const [cal,p,carb,fat]=[.9*128+.07*250+.03*900,.9*26.2+.07*3,.07*12,.9*2.65+.07*21+3].map(v=>v*r.grams/100);
+      return {...r,cal,p,carb,fat,ratio:100*p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Species discrepancy: menu says catfish; ingredient list says tilapia. Conditional estimate assumes 90% cooked tilapia, 7% tomato pesto and 3% retained oil by finished weight. Fish species and quantities unverified; confirm ingredients and allergens with dining staff.',referenceUrl:'https://fdc.nal.usda.gov/',recipePlanningProxy:true};
+    }
+    if(recipe==='151294'&&/^moong dal tadka$/i.test(r.food.trim())&&/lentils/i.test(ing)&&/butter/i.test(ing)&&r.grams>0&&Number.isFinite(r.fat)&&r.fat*100/r.grams<3){
+      const fat=3*r.grams/100,cal=r.cal+9*(fat-r.fat);
+      return {...r,cal,fat,ratio:100*r.p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Planning scenario: 3 g total fat per 100 g finished dal; listed butter quantity unknown.',recipePlanningProxy:true};
+    }
+
     // Single-ingredient produce: use generic composition rather than rounding away trace fat.
     if(recipe==='150940'&&/^green peas$/i.test(r.food.trim())&&/^green peas\s*\(peas\)\s*$/i.test(ing.trim())&&r.grams>0){
       const [cal,p,carb,fat]=[105,5.15,14.26,3.27].map(v=>v*r.grams/100);
@@ -408,7 +426,7 @@ function normalizeSnapshot(snapshot){
       return {...r,cal,carb,ratio:100*r.p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Planning estimate: 2 g retained seasoning carbohydrate per leg, adding 8 kcal; actual seasoning quantity unknown.',recipePlanningProxy:true};
     }
     // Explicit oil allowance for unusually low-fat potato sides, not a measured correction.
-    if(['141123','141111','141170','100391'].includes(recipe)&&/potato/i.test(r.food)&&/shortening/i.test(ing)&&r.grams>0&&Number.isFinite(r.fat)&&r.fat*100/r.grams<3){
+    if(['141123','141111','141170','100391','141134'].includes(recipe)&&/potato/i.test(r.food)&&/shortening/i.test(ing)&&r.grams>0&&Number.isFinite(r.fat)&&r.fat*100/r.grams<3){
       const fat=Math.max(r.fat,3*r.grams/100),cal=r.cal+9*(fat-r.fat);
       return {...r,cal,fat,ratio:100*r.p/cal,umdCal:r.cal,umdP:r.p,umdCarb:r.carb,umdFat:r.fat,reference:'Planning scenario: 3 g total fat per 100 g finished potatoes; actual retained shortening unknown.',recipePlanningProxy:true};
     }
