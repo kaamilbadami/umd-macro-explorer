@@ -689,29 +689,45 @@ function auditSnapshot(snapshot){
 if(typeof module!=='undefined'&&module.exports)module.exports={proactiveNutritionReview,nutritionDisplayStatus,auditSnapshot,normalizeSnapshot,rankDecision,classifyProteinRecipe,proteinRecipeFingerprint,isProteinDish,fryingOilWarning,lateBreakfast,grillComponent,saladTuna,saladComponent,proteinRankBlock};
 
 async function openExplorer(preferences) {
-  // Read the current public snapshot directly: bot commits do not necessarily trigger branch-based Pages builds.
-  let snapshot;
-  for(const url of ['https://raw.githubusercontent.com/kaamilbadami/umd-macro-explorer/main/docs/data.json','./data.json']){
+  const base='https://raw.githubusercontent.com/kaamilbadami/umd-macro-explorer/main/docs/';
+  const validSnapshot=v=>!!v&&Array.isArray(v.labels)&&v.labels.length>0&&typeof v.date==='string';
+  const validFuture=v=>!!v&&v.menus&&typeof v.menus==='object'&&!Array.isArray(v.menus);
+  const readCache=(key,valid)=>{try{const v=JSON.parse(localStorage.getItem(key)||'null');return valid(v)?v:null;}catch{return null;}};
+  const saveCache=(key,v)=>{try{localStorage.setItem(key,JSON.stringify(v));}catch(e){console.warn('Menu cache unavailable',e);}};
+  async function requestMenu(url,timeout){
+    const controller=typeof AbortController==='function'?new AbortController():null;
+    let timer;
     try{
-      const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(12000)});
-      if(!response.ok)throw Error('HTTP '+response.status);
-      const candidate=await response.json();
-      if(!Array.isArray(candidate.labels)||!candidate.labels.length)throw Error('Invalid snapshot');
-      if(!snapshot||Date.parse(candidate.retrieved_at)>Date.parse(snapshot.retrieved_at))snapshot=candidate;
-    }catch(e){console.warn('Snapshot source unavailable',url,e);}
+      return await Promise.race([
+        (async()=>{const response=await fetch(url,{cache:'no-store',...(controller?{signal:controller.signal}:{})});if(!response.ok)throw Error('HTTP '+response.status);return response.json();})(),
+        new Promise((_,reject)=>{timer=setTimeout(()=>{if(controller)controller.abort();reject(Error('Menu request timed out'));},timeout);})
+      ]);
+    }finally{clearTimeout(timer);}
   }
-  if(!snapshot)throw Error('Data unavailable from both sources');
-  if(!Array.isArray(snapshot.labels))throw Error('Invalid menu snapshot');
+  async function getMenus(file,valid,key,timeout,retry){
+    const urls=[base+file,'./'+file];
+    let candidates=[];
+    for(let attempt=0;attempt<(retry?2:1);attempt++){
+      candidates=(await Promise.all(urls.map(async url=>{try{const v=await requestMenu(url,timeout);if(!valid(v))throw Error('Invalid menu data');return v;}catch(e){console.warn('Menu source unavailable',url,e);return null;}}))).filter(Boolean);
+      if(candidates.length)break;
+      if(retry&&attempt===0)await new Promise(resolve=>setTimeout(resolve,500));
+    }
+    const cached=readCache(key,valid);
+    const stamp=v=>Date.parse(v.retrieved_at||v.date||'')||0;
+    candidates.sort((a,b)=>stamp(b)-stamp(a));
+    const live=candidates[0];
+    if(cached&&(!live||stamp(cached)>stamp(live)))return {value:cached,cached:true};
+    if(live){saveCache(key,live);return {value:live,cached:false};}
+    return {value:null,cached:false};
+  }
+  const [currentResult,futureResult]=await Promise.all([
+    getMenus('data.json',validSnapshot,'umd-menu-last-good-v1',12000,true),
+    getMenus('future.json',validFuture,'umd-future-last-good-v1',7000,false)
+  ]);
+  let snapshot=currentResult.value;
+  if(!snapshot)throw Error('Menu connection failed. Tap refresh to retry or use Official UMD Dining.');
   const currentSnapshot=snapshot;
-  let futureMenus={};
-  for(const url of ['https://raw.githubusercontent.com/kaamilbadami/umd-macro-explorer/main/docs/future.json','./future.json']){
-    try{
-      const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(5000)});
-      if(!response.ok)continue;
-      const future=await response.json();
-      if(future.menus&&typeof future.menus==='object'){futureMenus=future.menus;break;}
-    }catch(e){console.warn('Future menus unavailable',e);}
-  }
+  let futureMenus=futureResult.value?.menus||{};
   const dateParts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
   const localToday=dateParts.year+'-'+dateParts.month+'-'+dateParts.day;
   const dates=new Map([[currentSnapshot.date,currentSnapshot]]);
@@ -934,9 +950,11 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   $('loadStatus').textContent='Menu date: '+(snapshot.date||snapshot.retrieved_at?.slice(0,10)||'Unknown')+' • '+(snapshot.complete_recipes===undefined?'Pilot samples only':snapshot.complete_recipes+' of '+snapshot.unique_recipes+' recipes have complete macros')+' • '+loaded.join(', ')+(snapshot.date&&snapshot.date>today?' • Upcoming menu; subject to change.':snapshot.date&&snapshot.date<today?' • Older snapshot; check official source.':'')+(snapshot.refresh_error?' • Refresh stopped early.':'')+' • Missing nutrition shown as —. Ingredient lists: '+new Set(data.filter(r=>r.ingredients).map(r=>r.recipe_portion)).size+' recipes.';
   const diagnosticDetails=document.createElement('details'),diagnosticTitle=document.createElement('summary');diagnosticTitle.textContent='Menu coverage diagnostics';diagnosticDetails.append(diagnosticTitle);
   for(const hall of loaded){const items=data.filter(r=>r.hall===hall);const line=document.createElement('div');line.className='muted';line.textContent=hall.replace(/^Yahentamitsi Dining Hall$/i,'Yahentamitsi')+': '+items.length+' distinct placements; '+items.filter(r=>[r.cal,r.p,r.carb,r.fat].every(v=>v!==null)).length+' with complete nutrition';diagnosticDetails.append(line);}
+  if(currentResult.cached||futureResult.cached)$('loadStatus').textContent+=' • Saved menu data used; check official source for changes.';
   const fullStatus=$('loadStatus').textContent;
   const statusLine=document.createElement('div');statusLine.textContent=fullStatus;diagnosticDetails.insertBefore(statusLine,diagnosticTitle.nextSibling);
   $('loadStatus').textContent=(snapshot.complete_recipes===undefined?'Pilot menu':snapshot.complete_recipes+'/'+snapshot.unique_recipes+' recipes complete')+(snapshot.date&&snapshot.date>today?' · Upcoming menu':snapshot.date&&snapshot.date<today?' · Older snapshot':'')+(snapshot.refresh_error?' · Refresh stopped early':'');
+  if(currentResult.cached||futureResult.cached)$('loadStatus').textContent+=' · Saved menu data';
   $('sourceInfo').append(diagnosticDetails);
   const stations=[...new Set(data.map(r=>r.station))].sort();
   function exclusionUI(){
