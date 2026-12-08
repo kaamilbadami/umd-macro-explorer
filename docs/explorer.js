@@ -342,6 +342,7 @@ function proteinPreparation(r){
   if(frying)return {kind:'fryingUnknown',reason:frying};
   if(/mongolian grill/i.test(n)&&ing&&!oil&&!/\b(?:sauce|marinade)\b/i.test(ing))return {kind:'component',reason:'Ingredient label appears to describe a protein component, not the final cooked meal. Added oil and sauces are separate and unknown.'};
   if(!ing&&prepared)return {kind:'unknown',reason:'Preparation ingredients unavailable. No automatic oil correction; final macros uncertain.'};
+  if(/^080871\*/.test(r.recipe_portion||'')&&/^filipino grilled barbecue chicken$/i.test(n)&&/chicken thigh boneless skinless/i.test(ing)&&/extra virgin olive oil/i.test(ing))return {kind:'lowFat',reason:'South Campus serving observation (2026-12-08): visible oily liquid on plate; may include rendered chicken fat or marinade. UMD lists skinless boneless thighs and olive oil. Retained fat and whether it is already included in the label are unknown. Published macros retained; optional oil stress test is hypothetical.'};
   if(oil&&Number.isFinite(r.fat)&&r.grams>0&&100*r.fat/r.grams<7)return {kind:'lowFat',reason:'Cooking fat is listed and reported total fat is low. Ingredient quantities, meat species/cut and oil retention are unknown; no verified correction.'};
   return null;
 }

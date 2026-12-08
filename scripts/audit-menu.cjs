@@ -17,6 +17,10 @@ for(const [food,ingredients,cal,p,carb,fat] of [
  assert(standard.preparation&&standard.cuttingTier===0,'Preparation caveat must not alone demote: '+food);
  assert(!stress.excluded&&stress.proteinScenario&&stress.ratio<standard.ratio,'Optional oil stress test regression: '+food);
 }
+const bbqObserved={recipe_portion:'080871*4',food:'Filipino Grilled Barbecue Chicken',ingredients:'Chicken Thigh Boneless Skinless, Extra Virgin Olive Oil',ingredientsChecked:true,cal:141.2,p:19,carb:7.2,fat:4.4,grams:113.4,ratio:100*19/141.2,severity:0};
+const bbqDefault=rankDecision(bbqObserved,'protein');
+assert(!bbqDefault.excluded&&bbqDefault.preparation.reason.includes('2026-12-08')&&!bbqDefault.proteinScenario&&Math.abs(bbqDefault.ratio-bbqObserved.ratio)<1e-9,'Observed BBQ preparation must retain published macros');
+assert(!rankDecision({...bbqObserved,recipe_portion:'999999*4'},'protein').preparation.reason.includes('2026-12-08'),'Observation must not leak to other recipes');
 function evaluate(snapshot){
   const data=normalizeSnapshot(snapshot);
   const fryingFixtures=[['Georgia Gold Fried Chicken Legs','Chicken Drumstick, BBQ Sauce',true],['Fried Tofu','Tofu, Cornstarch',true],['Fried Sweet Plantains','Plantain, Salt',true],['Fried Chicken','Chicken, Canola Oil',false],['Air-Fried Chicken','Chicken',false],['Oven Fried Chicken','Chicken',false],['Grilled Chicken','Chicken',false],['Fried Chicken','',false]];
