@@ -6,6 +6,17 @@ const snapshot = JSON.parse(fs.readFileSync('docs/data.json', 'utf8'));
 const {normalizeSnapshot,rankDecision,classifyProteinRecipe,proteinRecipeFingerprint,isProteinDish,fryingOilWarning,lateBreakfast,grillComponent,saladTuna,saladComponent,proteinRankBlock}=require('../docs/explorer.js');
 function assert(condition,message){if(!condition)throw new Error(message);}
 assert(Array.isArray(snapshot.labels)&&snapshot.labels.length>0,'Empty or invalid snapshot');
+for(const [food,ingredients,cal,p,carb,fat] of [
+ ['Filipino Grilled Barbecue Chicken','Chicken Thigh Boneless Skinless, Banana, Brown Sugar, Olive Oil',141.2,19,7.2,4.4],
+ ['Garlic Chili Roasted Tilapia','Tilapia Fish, Chili Garlic Paste, Olive Blend Shortening',101.7,14,0,4.5],
+ ['Vegan Garlic Chili Chicken with Broccoli','Vegan Chicken Strip, Soy Protein Isolate, Broccoli, Sesame Seed Oil',93.5,14.8,6.2,1.6]
+]){
+ const row={food,ingredients,ingredientsChecked:true,cal,p,carb,fat,grams:113.4,ratio:100*p/cal,severity:0};
+ const standard=rankDecision(row,'protein'),stress=rankDecision(row,'protein',{plan:'stress'});
+ assert(!standard.excluded&&!standard.proteinScenario&&Math.abs(standard.ratio-row.ratio)<1e-9,'Default must retain published macros: '+food);
+ assert(standard.preparation&&standard.cuttingTier===0,'Preparation caveat must not alone demote: '+food);
+ assert(!stress.excluded&&stress.proteinScenario&&stress.ratio<standard.ratio,'Optional oil stress test regression: '+food);
+}
 function evaluate(snapshot){
   const data=normalizeSnapshot(snapshot);
   const fryingFixtures=[['Georgia Gold Fried Chicken Legs','Chicken Drumstick, BBQ Sauce',true],['Fried Tofu','Tofu, Cornstarch',true],['Fried Sweet Plantains','Plantain, Salt',true],['Fried Chicken','Chicken, Canola Oil',false],['Air-Fried Chicken','Chicken',false],['Oven Fried Chicken','Chicken',false],['Grilled Chicken','Chicken',false],['Fried Chicken','',false]];
@@ -76,7 +87,7 @@ assert(new Set(rows.map(r=>r.recipe)).size===sourceIds.size,'Recipe coverage mis
 assert(rows.every(r=>!r.protein||Number.isFinite(r.effective.cal)&&r.effective.cal>0&&Number.isFinite(r.effective.protein)&&r.effective.protein>0),'Invalid protein recommendation');
 assert(rows.every(r=>!(r.cookedFruit||r.raw)||Number.isFinite(r.grams)&&r.grams>0),'Volume recommendation without weight');
 assert(rows.every(r=>!r.planning||r.planning.ratio<=r.planning.publishedRatio+1e-9),'Planning efficiency exceeds published efficiency');
-assert(rows.every(r=>!r.planning||r.planning.ratio<=r.planning.estimateRatio+1e-9),'Conservative exceeds best-supported efficiency');
+assert(rows.every(r=>!r.planning||Math.abs(r.planning.ratio-r.planning.estimateRatio)<1e-9&&r.planning.extraCal===0&&r.planning.extraFat===0),'Default cutting mode must not add hypothetical fat');
 assert(rows.every(r=>!r.planning||Math.abs(r.planning.estimateRatio-r.planning.publishedRatio)<1e-9),'Unsupported default correction');
 assert(rows.every(r=>!r.protein||r.cuttingTier===(r.confidence.tier==='uncertain'?1:0)),'Invalid cutting confidence tier');
 const recipes=[...new Map(rows.map(r=>[r.recipe,r])).values()];
