@@ -342,9 +342,15 @@ function proteinPreparation(r){
   if(frying)return {kind:'fryingUnknown',reason:frying};
   if(/mongolian grill/i.test(n)&&ing&&!oil&&!/\b(?:sauce|marinade)\b/i.test(ing))return {kind:'component',reason:'Ingredient label appears to describe a protein component, not the final cooked meal. Added oil and sauces are separate and unknown.'};
   if(!ing&&prepared)return {kind:'unknown',reason:'Preparation ingredients unavailable. No automatic oil correction; final macros uncertain.'};
-  if(/^080871\*/.test(r.recipe_portion||'')&&/^filipino grilled barbecue chicken$/i.test(n)&&/chicken thigh boneless skinless/i.test(ing)&&/extra virgin olive oil/i.test(ing))return {kind:'lowFat',reason:'South Campus serving observation (2026-12-08): visible oily liquid on plate; may include rendered chicken fat or marinade. UMD lists skinless boneless thighs and olive oil. Retained fat and whether it is already included in the label are unknown. Published macros retained; optional oil stress test is hypothetical.'};
+  if(/^080871\*/.test(r.recipe_portion||'')&&/^filipino grilled barbecue chicken$/i.test(n)&&/chicken thigh boneless skinless/i.test(ing)&&/extra virgin olive oil/i.test(ing))return {kind:'lowFat',trackingExtraFatPer100g:3,reason:'South Campus serving observation (2026-12-08): visible oily liquid on plate; may include rendered chicken fat or marinade. UMD lists skinless boneless thighs and olive oil. Retained fat and whether it is already included in the label are unknown. Published macros retained. For tracking, an optional +27 kcal and +3 g fat per 100 g allowance is a scenario, not a verified correction or upper bound.'};
   if(oil&&Number.isFinite(r.fat)&&r.grams>0&&100*r.fat/r.grams<7)return {kind:'lowFat',reason:'Cooking fat is listed and reported total fat is low. Ingredient quantities, meat species/cut and oil retention are unknown; no verified correction.'};
   return null;
+}
+function proteinTrackingNote(r){
+  const extra=r.preparation?.trackingExtraFatPer100g, original=r.original||r;
+  if(!extra||!(original.grams>0)||!Number.isFinite(original.cal)||!Number.isFinite(original.fat))return '';
+  const c=100*original.cal/original.grams+9*extra, f=100*original.fat/original.grams+extra;
+  return 'Optional tracking allowance: '+Math.round(c)+' kcal and '+f.toFixed(1)+' g fat / 100 g; '+Math.round(original.cal+9*extra*original.grams/100)+' kcal per published serving. Assumes +'+extra+' g fat / 100 g; not a measured value or upper bound. Do not add again to oil stress-test macros.';
 }
 function proteinOilScenario(r,plan='conservative'){
   const prep=proteinPreparation(r);
@@ -687,7 +693,7 @@ function auditSnapshot(snapshot){
     return {recipe_portion:r.recipe_portion,food:r.food,hall:r.hall,meal:r.meal,station:r.station,quality:r.quality,flags:r.flags,reference:r.reference||null,grams:r.grams,proteinClassification:classifyProteinRecipe(r),decisions};
   });
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={proactiveNutritionReview,nutritionDisplayStatus,auditSnapshot,normalizeSnapshot,rankDecision,classifyProteinRecipe,proteinRecipeFingerprint,isProteinDish,fryingOilWarning,lateBreakfast,grillComponent,saladTuna,saladComponent,proteinRankBlock};
+if(typeof module!=='undefined'&&module.exports)module.exports={proteinTrackingNote,proactiveNutritionReview,nutritionDisplayStatus,auditSnapshot,normalizeSnapshot,rankDecision,classifyProteinRecipe,proteinRecipeFingerprint,isProteinDish,fryingOilWarning,lateBreakfast,grillComponent,saladTuna,saladComponent,proteinRankBlock};
 
 async function openExplorer(preferences) {
   const base='https://raw.githubusercontent.com/kaamilbadami/umd-macro-explorer/main/docs/';
@@ -995,7 +1001,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
     const status=nutritionDisplayStatus(r);if(status)notes.push(status);
     if(r.provisionalDensity)notes.push('Provisional rank · weight unknown');
     if(mode==='protein'&&r.confidence?.tier==='uncertain'&&r.reference&&r.recipePlanningProxy)notes.push('Backup option');
-    if(r.preparation&&!r.proteinScenario&&!r.oilScenario)notes.push('Preparation uncertain');
+    if(r.preparation&&!r.proteinScenario&&!r.oilScenario)notes.push(r.preparation.trackingExtraFatPer100g?'Optional tracking allowance in details':'Preparation uncertain');
     if(fryingOilWarning(r))notes.push('Frying oil uncertain');
     return [...new Set(notes)].join(' · ');
   }
@@ -1039,6 +1045,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
       if(r.planningServing){const o=r.planningServing;body.append(el('div','','Planning macros per serving: '+fmt(o.cal)+' kcal · '+fmt(o.p)+' g P · '+fmt(o.carb)+' g C · '+fmt(o.fat)+' g F'));}
       if(r.confidence)body.append(el('div','',r.confidence.label));
       if(r.preparation)body.append(el('div','',r.preparation.reason));
+      if(proteinTrackingNote(r))body.append(el('div','',proteinTrackingNote(r)));
       if(fryingOilWarning(r))body.append(el('div','',fryingOilWarning(r)));
       if(r.locations.some(l=>lateBreakfast(l,snapshot.date,840)))body.append(el('div','','Breakfast station lunch service: typically until 2 PM on weekdays. Availability may vary.'));
       if(r.confidence?.reasons.length)body.append(el('div','','Nutrition caveats: '+r.confidence.reasons.join(' • ')));
@@ -1146,6 +1153,7 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
           if(fryingOilWarning(r)&&!(mode==='protein'&&r.confidence?.reasons.some(x=>x===fryingOilWarning(r)))){const note=document.createElement('div');note.className='quality';note.textContent=fryingOilWarning(r);body.append(note);}
           if(r.locations.some(l=>lateBreakfast(l,snapshot.date,840))){const note=document.createElement('div');note.className='meta';note.textContent='Breakfast station lunch service: typically until 2 PM on weekdays. Availability may vary.';body.append(note);const short=document.createElement('div');short.className='quality';short.textContent='Typically until 2 PM weekdays';td.append(short);}
           if(r.preparation&&!r.proteinScenario){const note=document.createElement('div');note.className='quality';note.textContent=r.preparation.reason;body.append(note);}
+          if(proteinTrackingNote(r)){const note=document.createElement('div');note.className='estimate-label';note.textContent=proteinTrackingNote(r);body.append(note);}
           if(r.proteinScenario){const note=document.createElement('div');note.className='estimate-label';note.textContent='Planning scenario. Published UMD per serving: '+fmt(r.original.cal)+' kcal, '+fmt(r.original.p)+' g P, '+fmt(r.original.carb)+' g C, '+fmt(r.original.fat)+' g F. '+r.proteinScenario.reason;body.append(note);}
           if(r.oilScenario){const note=document.createElement('div');note.className='estimate-label';note.textContent='Conservative oil allowance (assumed): +45 kcal and +5 g fat per 100 g. UMD per serving: '+fmt(r.original.cal)+' kcal, '+fmt(r.original.fat)+' g fat.';body.append(note);}
           if(r.severity){const q=document.createElement('div');q.className='quality';q.textContent='Original UMD label — '+r.quality+': '+r.flags;body.append(q);appendQualityGuidance(body,r,r.displayBasis==='100g'?'100g':'serving');}

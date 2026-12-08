@@ -19,6 +19,9 @@ for(const [food,ingredients,cal,p,carb,fat] of [
 }
 const bbqObserved={recipe_portion:'080871*4',food:'Filipino Grilled Barbecue Chicken',ingredients:'Chicken Thigh Boneless Skinless, Extra Virgin Olive Oil',ingredientsChecked:true,cal:141.2,p:19,carb:7.2,fat:4.4,grams:113.4,ratio:100*19/141.2,severity:0};
 const bbqDefault=rankDecision(bbqObserved,'protein');
+const {proteinTrackingNote}=require('../docs/explorer.js');
+assert(proteinTrackingNote({...bbqObserved,...bbqDefault}).includes('152 kcal')&&proteinTrackingNote({...bbqObserved,...bbqDefault}).includes('172 kcal per published serving'),'BBQ tracking allowance regression');
+assert(!proteinTrackingNote({...bbqObserved,preparation:null}),'No tracking allowance for unrelated recipes');
 assert(!bbqDefault.excluded&&bbqDefault.preparation.reason.includes('2026-12-08')&&!bbqDefault.proteinScenario&&Math.abs(bbqDefault.ratio-bbqObserved.ratio)<1e-9,'Observed BBQ preparation must retain published macros');
 assert(!rankDecision({...bbqObserved,recipe_portion:'999999*4'},'protein').preparation.reason.includes('2026-12-08'),'Observation must not leak to other recipes');
 function evaluate(snapshot){
