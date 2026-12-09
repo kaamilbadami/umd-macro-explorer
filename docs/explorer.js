@@ -561,7 +561,18 @@ function normalizeSnapshot(snapshot){
   }
   const finite=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
   const servingRe=/^(\d+(?:\.\d+)?(?:\s+\d+\/\d+|\/\d+)?)\s*(oz|grams?|g)\b/i;
-  for(const entry of snapshot.labels){
+  // Date-scoped dining-room observation; preserve the official dinner placements.
+  const entries=[...snapshot.labels];
+  if(snapshot.date==='2026-12-09'){
+    for(const id of ['080522*1','090044*4']){
+      const match=entries.find(e=>e.hall==='South Campus'&&e.meal==='Dinner'&&e.recipe_portion===id);
+      if(match&&!entries.some(e=>e.hall==='South Campus'&&e.meal==='Lunch'&&e.recipe_portion===id))
+        entries.push({...match,meal:'Lunch',station:match.station+' (observed at lunch; recipe match provisional)'});
+    }
+    if(!entries.some(e=>e.hall==='South Campus'&&e.meal==='Lunch'&&/ginger.*chicken|chicken.*ginger/i.test(e.food)))
+      entries.push({hall:'South Campus',meal:'Lunch',station:'Observed at lunch (station unconfirmed)',food:'Ginger Chicken (recipe unconfirmed)',serving:'Unknown',recipe_portion:'observed-20261209-ginger-chicken'});
+  }
+  for(const entry of entries){
       const hall=entry.hall||'Unknown',food=String(entry.food||'Unknown'),serving=String(entry.serving||'Unknown');
       const ctx={meal:entry.meal||'Unknown',station:entry.station||'Unknown'};
       const tags=[...(entry.dietary_labels||[]),...(entry.allergens||[]).map(a=>'Contains '+a)].join('; ');
