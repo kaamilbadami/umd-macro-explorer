@@ -22,6 +22,26 @@ AGENT = "UMD-Macro-Explorer"
 def complete(row):
     return all(isinstance(row.get(k), (int, float)) and row[k] >= 0 for k in KEYS)
 
+def coverage_issues(rows):
+    """Detect orphan side stations, not simply a small menu."""
+    issues = {}
+    for hall in HALLS:
+        for meal in ("Lunch", "Dinner"):
+            stations = {r["station"].strip().lower() for r in rows if r["hall"] == hall and r["meal"] == meal}
+            missing = []
+            for station in sorted(stations):
+                if not station.endswith(" sides"):
+                    continue
+                main = station[:-6]
+                if main == "good food gf":
+                    main = "good food gluten free"
+                if main not in stations:
+                    missing.append(main)
+            # Multiple missing parent stations are a stronger signal than one closed station.
+            if len(missing) >= 2:
+                issues[(hall, meal)] = missing
+    return issues
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--limit", type=int, default=60)
@@ -67,6 +87,8 @@ def main():
         if r.status_code != 200:
             raise RuntimeError(f"HTTP {r.status_code}; stopping collection")
         return r.text
+    coverage = {}
+    previous = json.loads(DATA.read_text()) if DATA.exists() else {}
     def menu_for(date):
         rows = []
         for hall, number in HALLS.items():
@@ -75,11 +97,32 @@ def main():
             placements, stats = parse_structured_menu(html, hall)
             if not placements or stats["issues"] or stats["uncovered_links"] or any(not r["meal"] or not r["station"] for r in placements):
                 return None
+            issues = coverage_issues(placements)
+            if issues and date == day:
+                retry, retry_stats = parse_structured_menu(get(url), hall)
+                if retry and not retry_stats["issues"] and not retry_stats["uncovered_links"] and all(r["meal"] and r["station"] for r in retry):
+                    if len(coverage_issues(retry)) <= len(issues):
+                        placements = retry
+                issues = coverage_issues(placements)
+            if date == day:
+                for (affected_hall, meal), missing in issues.items():
+                    old_rows = [r for r in previous.get("labels", []) if r["hall"] == hall and r["meal"] == meal] if previous.get("date") == day.isoformat() else []
+                    old_stations = {r["station"].strip().lower() for r in old_rows}
+                    old_issue = coverage_issues(old_rows).get((hall, meal), [])
+                    prior_notice = next((n for n in previous.get("menu_coverage", []) if n["hall"] == hall and n["meal"] == meal), {})
+                    use_old = bool(old_rows and len(old_issue) < len(missing) and any(s in old_stations for s in missing))
+                    notice = dict(hall=affected_hall, meal=meal, missing_stations=missing, fallback=use_old)
+                    if use_old:
+                        notice["source_retrieved_at"] = prior_notice.get("source_retrieved_at") or previous.get("menu_retrieved_at") or previous.get("retrieved_at")
+                        placements = [r for r in placements if r["meal"] != meal] + old_rows
+                    coverage[(hall, meal)] = notice
+                    print("Suspicious menu coverage:", notice)
             rows.extend(placements)
         return rows
     rows = menu_for(day)
     if not rows:
         raise RuntimeError("Incomplete current menu; retaining previous snapshot")
+    menu_retrieved_at = datetime.now(timezone.utc).isoformat()
     recipes = {r["recipe_portion"]:r for r in rows}
     def signature(items):
         return sorted((r["hall"],r["meal"],r["station"],r["recipe_portion"]) for r in items)
@@ -154,7 +197,8 @@ def main():
         ready = sum(complete(cache.get(k,{})) for k in recipes)
         output = dict(date=day.isoformat(), retrieved_at=datetime.now(timezone.utc).isoformat(), unique_recipes=len(recipes),
                       complete_recipes=ready, placements=len(rows), labels=labels,
-                      refresh_error=error, fetched=fetched,
+                      refresh_error=error, fetched=fetched, menu_retrieved_at=menu_retrieved_at,
+                      menu_coverage=list(coverage.values()),
                       collection_mode="full_backfill" if args.full_backfill else "routine",
                       pending_due_recipes=sum(due(k) for k in all_recipes),
                       ingredient_recipes=sum(bool(cache.get(k,{}).get("ingredients")) for k in recipes),

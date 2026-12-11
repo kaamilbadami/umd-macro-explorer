@@ -973,6 +973,20 @@ main{padding:22px 16px calc(100px + env(safe-area-inset-bottom))}
   const statusLine=document.createElement('div');statusLine.textContent=fullStatus;diagnosticDetails.insertBefore(statusLine,diagnosticTitle.nextSibling);
   $('loadStatus').textContent=(snapshot.complete_recipes===undefined?'Pilot menu':snapshot.complete_recipes+'/'+snapshot.unique_recipes+' recipes complete')+(snapshot.date&&snapshot.date>today?' · Upcoming menu':snapshot.date&&snapshot.date<today?' · Older snapshot':'')+(snapshot.refresh_error?' · Refresh stopped early':'');
   if(currentResult.cached||futureResult.cached)$('loadStatus').textContent+=' · Saved menu data';
+  // Also inspect old snapshots that predate collector coverage metadata.
+  const coverageNotices=[...(snapshot.menu_coverage||[])];
+  for(const hall of loaded)for(const meal of ['Lunch','Dinner']){
+    if(coverageNotices.some(n=>n.hall===hall&&n.meal===meal))continue;
+    const names=new Set(snapshot.labels.filter(r=>r.hall===hall&&r.meal===meal).map(r=>r.station.trim().toLowerCase()));
+    const missing=[...names].filter(s=>s.endsWith(' sides')).map(s=>s.slice(0,-6)).map(s=>s==='good food gf'?'good food gluten free':s).filter(s=>!names.has(s));
+    if(missing.length>=2)coverageNotices.push({hall,meal,missing_stations:missing});
+  }
+  if(coverageNotices.length){
+    const warning=document.createElement('div');warning.setAttribute('role','status');
+    warning.style.cssText='padding:10px 12px;margin:8px 0;border:1px solid #c79a50;border-radius:8px;color:#ffd28a;font-size:13px';
+    warning.textContent=coverageNotices.map(n=>n.hall.replace(' Dining Hall','')+' '+n.meal+': potentially incomplete menu; missing entrée stations ('+n.missing_stations.join(', ')+').'+(n.fallback?' Showing earlier same-day menu from '+(n.source_retrieved_at?new Date(n.source_retrieved_at).toLocaleString('en-US',{timeZone:'America/New_York'}):'unknown time')+' ET.':'')).join(' • ')+' Verify availability with dining staff.';
+    $('loadStatus').after(warning);
+  }
   $('sourceInfo').append(diagnosticDetails);
   const stations=[...new Set(data.map(r=>r.station))].sort();
   function exclusionUI(){
